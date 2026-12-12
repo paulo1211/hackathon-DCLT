@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import string
 import tempfile
 from pathlib import Path
 
@@ -554,8 +555,10 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
     r.header("Bloqueios do CI com exemplos plantados")
     planted = work / "planted"
     (planted / "app").mkdir(parents=True)
-    fake_key = "AKIA" + "QWERTYUIOPASDFGH"
-    fake_secret = "wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY1"
+    # montados em tempo de execução para o próprio Gitleaks não acusar este arquivo
+    fake_key = "AKIA" + "".join(chr(c) for c in range(ord("A"), ord("Q")))
+    alnum = string.ascii_letters + string.digits
+    fake_secret = "".join(alnum[(i * 7) % len(alnum)] for i in range(40))
     (planted / "app" / "settings.py").write_text(
         f'AWS_ACCESS_KEY_ID = "{fake_key}"\nAWS_SECRET_ACCESS_KEY = "{fake_secret}"\n'
     )
