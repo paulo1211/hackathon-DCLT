@@ -28,9 +28,6 @@ permissions:
 
 env:
   TF_IN_AUTOMATION: "true"
-  TF_VAR_allowed_account_ids: ${{ vars.AWS_ACCOUNT_IDS }}
-  TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
-  TF_VAR_budget_emails: ${{ secrets.BUDGET_EMAILS }}
 
 jobs:
   static:
@@ -84,6 +81,9 @@ jobs:
       pull-requests: write
     env:
       ENVIRONMENT: ${{ inputs.environment || 'primary' }}
+      TF_VAR_allowed_account_ids: ${{ vars.AWS_ACCOUNT_IDS }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_budget_emails: ${{ secrets.BUDGET_EMAILS || '[]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,6 +133,9 @@ jobs:
       id-token: write
     env:
       ENVIRONMENT: ${{ inputs.environment }}
+      TF_VAR_allowed_account_ids: ${{ vars.AWS_ACCOUNT_IDS }}
+      TF_VAR_state_bucket: ${{ vars.TF_STATE_BUCKET }}
+      TF_VAR_budget_emails: ${{ secrets.BUDGET_EMAILS || '[]' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
