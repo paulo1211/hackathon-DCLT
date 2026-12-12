@@ -9,7 +9,13 @@ from psycopg2.pool import ThreadedConnectionPool
 
 log = logging.getLogger(__name__)
 
-NGO_COLUMNS = "id, name, email, cause, city, created_at"
+# Consultas fixas, sem montar SQL em tempo de execução; os valores vão sempre como parâmetros.
+_INSERT = (
+    "INSERT INTO ngos (name, email, cause, city) VALUES (%s, %s, %s, %s) "
+    "RETURNING id, name, email, cause, city, created_at"
+)
+_LIST = "SELECT id, name, email, cause, city, created_at FROM ngos ORDER BY id DESC LIMIT %s OFFSET %s"
+_GET = "SELECT id, name, email, cause, city, created_at FROM ngos WHERE id = %s"
 
 
 class DuplicateEmailError(Exception):
@@ -66,7 +72,7 @@ class NgoRepository:
         try:
             with self._connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
                 cur.execute(
-                    f"INSERT INTO ngos (name, email, cause, city) VALUES (%s, %s, %s, %s) RETURNING {NGO_COLUMNS}",
+                    _INSERT,
                     (ngo["name"], ngo["email"], ngo["cause"], ngo["city"]),
                 )
                 return dict(cur.fetchone())
@@ -76,14 +82,14 @@ class NgoRepository:
     def list(self, limit: int, offset: int) -> list[dict]:
         with self._connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
-                f"SELECT {NGO_COLUMNS} FROM ngos ORDER BY id DESC LIMIT %s OFFSET %s",
+                _LIST,
                 (limit, offset),
             )
             return [dict(row) for row in cur.fetchall()]
 
     def get(self, ngo_id: int) -> dict | None:
         with self._connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute(f"SELECT {NGO_COLUMNS} FROM ngos WHERE id = %s", (ngo_id,))
+            cur.execute(_GET, (ngo_id,))
             row = cur.fetchone()
             return dict(row) if row else None
 
