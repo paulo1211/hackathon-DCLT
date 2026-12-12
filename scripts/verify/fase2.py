@@ -223,7 +223,8 @@ def static_checks(r: Report) -> None:
             r.check("Migrações", f"{svc}: Job de migração como hook PreSync do ArgoCD", hook == "PreSync")
 
     platform = built.get("platform/production", [])
-    ns = find(platform, "Namespace", "solidarytech")
+    # na AWS o namespace é criado pelo Terraform; o overlay local traz o mesmo manifesto
+    ns = find(built.get("platform/local", []), "Namespace", "solidarytech")
     r.check(
         "Segurança",
         "Namespace com Pod Security Admission restricted",

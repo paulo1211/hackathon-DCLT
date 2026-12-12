@@ -8,9 +8,12 @@ Resultados da verificação automatizada de cada fase. Os relatórios são gerad
 | `make verify-quick` | checagens estáticas: arquivos, documentação, dependências e lint |
 | `make verify-fase1` | Fase 1 completa: varredura de dependências, testes e testes ponta a ponta |
 | `make verify-fase2` | Fase 2 completa: build e varredura das imagens, compose e deploy num cluster kind |
+| `make verify-fase3` | Fase 3 sem usar a AWS: Terraform, pipelines, GitOps e os bloqueios de segurança |
+| `make verify-fase3-aws` | Fase 3 com o ambiente no ar: drift, tags, cluster, ArgoCD e fluxo pelo ALB |
 | `make verify` | todas as fases entregues até agora |
 
-Requisitos: `python3`, `go`, `uv`, `kubectl` e `docker` ou `podman`. Os scripts criam e removem sozinhos o
+Requisitos: `python3`, `go`, `uv`, `kubectl`, `terraform` e `docker` ou `podman`; para a parte na AWS,
+o AWS CLI com credenciais da conta. Os scripts criam e removem sozinhos o
 que usam: bancos temporários, o ambiente do compose e um cluster kind próprio.
 
 Cada fase tem uma pasta própria, com:

@@ -9,7 +9,7 @@ O `make verify-fase1` cobre o comportamento dos serviços. Os itens abaixo preci
 ## Documentação
 
 - [ ] Os diagramas de `docs/arquitetura/README.md` aparecem renderizados no GitHub e batem com o código
-- [ ] O grupo concorda com as ADRs, principalmente a 0005 (sem ElastiCache) e a 0006 (LabRole)
+- [ ] O grupo concorda com as ADRs, principalmente a 0005 (sem ElastiCache) e a 0006 (conta AWS e modo Academy)
 - [ ] Alguém de fora do grupo consegue rodar o projeto só com o README
 - [ ] A tabela de andamento do README está atualizada
 
