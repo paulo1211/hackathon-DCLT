@@ -1,0 +1,43 @@
+# Segredos / ambiente local
+.env
+.env.*
+!.env.example
+.academy/
+*.pem
+kubeconfig*
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ruff_cache/
+*.egg-info/
+
+# Go
+/donation-service/donation-service
+*.test
+*.out
+coverage.html
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl.bak
+
+# Editores / SO
+.idea/
+.vscode/
+.DS_Store
+*.swp
+

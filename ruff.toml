@@ -1,0 +1,15 @@
+line-length = 120
+target-version = "py313"
+extend-exclude = [".venv"]
+
+[lint]
+# S = regras de segurança do bandit
+select = ["E", "W", "F", "I", "B", "UP", "S", "RUF"]
+ignore = ["S104"] # bind em 0.0.0.0 dentro do contêiner
+
+[lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106"]
+# nomes de coluna vêm de constante; os valores são sempre parametrizados
+"**/repository.py" = ["S608"]
+# os scripts de verificação chamam ferramentas externas e acessam serviços locais
+"scripts/**" = ["S603", "S607", "S310", "S608"]
