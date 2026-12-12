@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -47,7 +48,7 @@ class Report:
         self.results.append(Result(id_, f"[{self.section}] {desc}" if self.section else desc, status, detail))
         icon = {"PASS": f"{GREEN}ok   ", "FAIL": f"{RED}FALHA", "WARN": f"{YELLOW}aviso"}[status]
         extra = f" {DIM}- {detail}{RESET}" if detail else ""
-        print(f"  {icon} {id_:<14}{RESET} {desc}{extra}")
+        print(f"  {icon} {id_:<16}{RESET} {desc}{extra}")
         return status == "PASS"
 
     def check(self, id_: str, desc: str, ok: bool, detail: str = "") -> bool:
@@ -57,7 +58,7 @@ class Report:
         self._add(id_, desc, "WARN", detail)
 
     def attach(self, title: str, text: str) -> None:
-        self.evidence.append((title, text.strip()[-6000:]))
+        self.evidence.append((title, plain_text(text.strip()[-6000:])))
 
     @property
     def failed(self) -> list[Result]:
@@ -107,6 +108,17 @@ class Report:
         return 1 if self.failed else 0
 
 
+# Ferramentas como o kind enfeitam a saída com emojis; o relatório fica só com texto.
+_SYMBOLS = str.maketrans(
+    {"\u2022": "-", "\u00b7": "-", "\u2192": "->", "\u2026": "...", "\u2014": "-", "\u2713": "ok", "\u2717": "x"}
+)
+_EMOJI = re.compile("[\U0001f000-\U0001ffff\u2600-\u27bf\ufe0f]")
+
+
+def plain_text(text: str) -> str:
+    return _EMOJI.sub("", text.translate(_SYMBOLS))
+
+
 def git_rev() -> str:
     try:
         rev = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout
@@ -130,6 +142,8 @@ def run(cmd: list[str] | str, cwd: Path | None = None, env: dict | None = None, 
         )
     except subprocess.TimeoutExpired as exc:
         return subprocess.CompletedProcess(cmd, 124, exc.stdout or "", f"timeout após {timeout}s")
+    except FileNotFoundError as exc:
+        return subprocess.CompletedProcess(cmd, 127, "", str(exc))
 
 
 def output(proc) -> str:

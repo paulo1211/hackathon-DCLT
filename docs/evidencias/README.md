@@ -7,10 +7,11 @@ Resultados da verificação automatizada de cada fase. Os relatórios são gerad
 |---|---|
 | `make verify-quick` | checagens estáticas: arquivos, documentação, dependências e lint |
 | `make verify-fase1` | Fase 1 completa: varredura de dependências, testes e testes ponta a ponta |
+| `make verify-fase2` | Fase 2 completa: build e varredura das imagens, compose e deploy num cluster kind |
 | `make verify` | todas as fases entregues até agora |
 
-Requisitos: `python3`, `go`, `uv` e `docker` ou `podman`. O script cria e remove sozinho um PostgreSQL
-temporário e um emulador de SQS/DynamoDB.
+Requisitos: `python3`, `go`, `uv`, `kubectl` e `docker` ou `podman`. Os scripts criam e removem sozinhos o
+que usam: bancos temporários, o ambiente do compose e um cluster kind próprio.
 
 Cada fase tem uma pasta própria, com:
 

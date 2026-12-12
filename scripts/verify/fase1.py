@@ -103,8 +103,8 @@ def static_checks(r: Report) -> None:
     go_ver = re.search(r"^go (\S+)", gomod, re.M)
     r.check(
         "Dependências",
-        "Go >= 1.25 no go.mod",
-        bool(go_ver) and version_tuple(go_ver.group(1)) >= (1, 25),
+        "Go >= 1.26 no go.mod",
+        bool(go_ver) and version_tuple(go_ver.group(1)) >= (1, 26),
         go_ver and go_ver.group(1),
     )
     r.check(

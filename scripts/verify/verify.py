@@ -13,7 +13,7 @@ import argparse
 import importlib
 import sys
 
-PHASES = ["fase1"]
+PHASES = ["fase1", "fase2"]
 
 
 def main() -> int:
