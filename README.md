@@ -11,7 +11,7 @@ A arquitetura e as decisões tomadas estão em [docs/arquitetura](docs/arquitetu
 | Serviço | Linguagem | Dados | Porta |
 |---|---|---|---|
 | [ngo-service](ngo-service/) | Python 3.13 (Flask, gunicorn) | PostgreSQL `ngo_db` | 8081 |
-| [donation-service](donation-service/) | Go 1.25 | PostgreSQL `donation_db` e SQS | 8082 |
+| [donation-service](donation-service/) | Go 1.26 | PostgreSQL `donation_db` e SQS | 8082 |
 | [volunteer-service](volunteer-service/) | Python 3.13 (Flask, boto3) | DynamoDB | 8083 |
 
 O donation-service é o caminho crítico da plataforma. Em relação ao código base, as principais mudanças
@@ -32,7 +32,10 @@ Os contratos de API estão descritos na [documentação de arquitetura](docs/arq
 ├── ngo-service/          Flask + PostgreSQL
 ├── donation-service/     Go + PostgreSQL + SQS
 ├── volunteer-service/    Flask + DynamoDB
-├── scripts/verify/       verificação automatizada dos requisitos de cada fase
+├── compose.yaml          ambiente local completo
+├── local/                dependências do ambiente local (PostgreSQL, emulador AWS, cluster kind)
+├── gitops/apps/          manifestos Kubernetes (Kustomize), um diretório por app
+├── scripts/              smoke test, subida do kind e verificação dos requisitos
 └── docs/
     ├── arquitetura/      diagramas e ADRs
     └── evidencias/       resultados da verificação
@@ -40,50 +43,57 @@ Os contratos de API estão descritos na [documentação de arquitetura](docs/arq
 
 ## Executando localmente
 
-O `docker-compose.yml` com PostgreSQL e LocalStack entra na Fase 2. Por enquanto, os serviços rodam
-direto na máquina.
+Pré-requisitos: Docker ou Podman. Para o cluster local, também `kubectl` e Go (o kind roda com `go run`).
 
-Pré-requisitos: Python 3.13 (de preferência com [uv](https://docs.astral.sh/uv/)), Go 1.25 ou mais novo,
-PostgreSQL 16 com os bancos `ngo_db` e `donation_db` criados e, para SQS/DynamoDB, credenciais AWS ou
-LocalStack (`AWS_ENDPOINT_URL=http://localhost:4566`).
+### Com compose
 
-1. Copie o `.env.example` de cada serviço para `.env` e ajuste os valores:
+Sobe PostgreSQL, um emulador de SQS e DynamoDB ([moto](https://github.com/getmoto/moto)), as migrações e os
+três serviços nas portas 8081, 8082 e 8083:
 
-   ```bash
-   for s in ngo-service donation-service volunteer-service; do cp $s/.env.example $s/.env; done
-   ```
+```bash
+make compose-up     # docker compose up -d --build (ou podman compose)
+make smoke          # cria ONG, doação e voluntário e confere as respostas
+make compose-down
+```
 
-   Sem `AWS_SQS_URL`, o donation-service funciona normalmente e só registra os eventos no log.
+Outros atalhos: `make compose-ps`, `make compose-logs S=donation-service` e `make sqs`, que mostra os
+eventos que chegaram na fila. O roteiro completo de validação manual está em
+[docs/validacao-local.md](docs/validacao-local.md).
 
-2. Aplique as migrações (cada arquivo de `db/migrations/` roda uma única vez):
+Exemplos de chamadas:
 
-   ```bash
-   (cd ngo-service && python migrate.py)
-   (cd donation-service && go run . migrate)
-   ```
+```bash
+curl -s localhost:8081/ngos
+curl -s -XPOST localhost:8082/donations -H 'Idempotency-Key: pedido-1' \
+     -d '{"ngo_id":1,"amount":50.00,"donor_name":"Maria"}'
+curl -s -XPOST localhost:8083/volunteers -H 'Content-Type: application/json' \
+     -d '{"name":"Ana","email":"ana@mail.com","ngo_id":1}'
+curl -s localhost:8083/volunteers/1
+```
 
-   A tabela do DynamoDB é `SolidaryTechVolunteers`, com partition key `volunteer_id` (String) e o índice
-   secundário `ngo_id-index` (partition key `ngo_id`, Number). Na Fase 3 ela passa a ser criada pelo
-   Terraform.
+### Num cluster Kubernetes local (kind)
 
-3. Suba os serviços, cada um em um terminal:
+```bash
+make kind-up        # gera as imagens, cria o cluster e aplica gitops/apps/*/overlays/local
+kubectl -n solidarytech get pods,hpa
+make kind-forward    # em outro terminal: serviços em localhost:8081-8083
+make kind-down
+```
 
-   ```bash
-   cd ngo-service && uv venv && uv pip install -r requirements.txt && .venv/bin/gunicorn -c gunicorn.conf.py app:app
-   cd donation-service && go run .
-   cd volunteer-service && uv venv && uv pip install -r requirements.txt && .venv/bin/gunicorn -c gunicorn.conf.py app:app
-   ```
+O cluster tem dois workers em zonas diferentes, metrics-server para o HPA e as dependências no namespace
+`solidarytech-deps`. Com Podman sem root, o kind precisa de delegação de cgroups do systemd; o script já
+cuida disso com `systemd-run`.
 
-4. Teste:
+### Sem contêineres
 
-   ```bash
-   curl -s localhost:8081/ngos
-   curl -s -XPOST localhost:8082/donations -H 'Idempotency-Key: pedido-1' \
-        -d '{"ngo_id":1,"amount":50.00,"donor_name":"Maria"}'
-   curl -s -XPOST localhost:8083/volunteers -H 'Content-Type: application/json' \
-        -d '{"name":"Ana","email":"ana@mail.com","ngo_id":1}'
-   curl -s localhost:8083/volunteers/1
-   ```
+Cada serviço também roda direto na máquina, com Python 3.13 e Go 1.26:
+
+1. Copie o `.env.example` de cada serviço para `.env` e ajuste os valores.
+2. Aplique as migrações: `cd ngo-service && python migrate.py` e `cd donation-service && go run . migrate`.
+3. Suba os serviços: `.venv/bin/gunicorn -c gunicorn.conf.py app:app` nos serviços Python e `go run .` no
+   donation-service.
+
+Sem `AWS_SQS_URL`, o donation-service funciona normalmente e só registra os eventos no log.
 
 ## Verificação dos requisitos
 
@@ -92,12 +102,13 @@ Cada fase tem um script que confere os requisitos de forma automatizada e grava 
 
 ```bash
 make verify-quick   # só checagens estáticas, alguns segundos
-make verify-fase1   # Fase 1 completa (testes, varredura de dependências e testes ponta a ponta)
+make verify-fase1   # Fase 1: testes, varredura de dependências e testes ponta a ponta
+make verify-fase2   # Fase 2: imagens, Trivy, compose e deploy num cluster kind
 make verify         # todas as fases entregues até agora
 ```
 
-Precisa de `python3`, `go`, `uv` e `docker` ou `podman`. O script sobe e remove sozinho um PostgreSQL
-temporário e um emulador de SQS/DynamoDB.
+Precisa de `python3`, `go`, `uv`, `kubectl` e `docker` ou `podman`. Os scripts sobem e removem sozinhos
+tudo o que usam (bancos temporários, compose e um cluster kind próprio).
 
 ## Testes
 
@@ -127,7 +138,7 @@ No volunteer-service o DynamoDB é simulado com o [moto](https://github.com/getm
 | Fase | Tema | Situação |
 |---|---|---|
 | 1 | Cultura DevOps, cloud e arquitetura | concluída |
-| 2 | Containers e Kubernetes | pendente |
+| 2 | Containers e Kubernetes | concluída |
 | 3 | Terraform, CI/CD, DevSecOps e GitOps | pendente |
 | 4 | Observabilidade e APM | pendente |
 | 5 | SRE, FinOps, ITSM/AIOps e Disaster Recovery | pendente |

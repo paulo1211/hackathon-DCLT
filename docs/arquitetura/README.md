@@ -139,6 +139,14 @@ mensagem de cada campo inválido. Erros internos retornam só `{"error": "Erro i
   Enquanto o banco não volta, o readiness responde 503.
 - **Migrações:** ficam em `db/migrations` e são aplicadas uma vez cada, controladas pela tabela
   `schema_migrations` e por um advisory lock. Comandos: `donation-service migrate` e `python migrate.py`.
+- **Imagens:**
+  - build multi-stage;
+  - o donation-service usa distroless (17 MB, sem shell) e os serviços Python usam `python:3.13-slim` sem o
+    pip;
+  - todas rodam com usuário sem privilégios;
+  - a varredura do Trivy não aponta vulnerabilidades HIGH ou CRITICAL com correção disponível.
+- **Kubernetes:** os manifestos ficam em `gitops/apps/<app>/{base,overlays}`. As regras de segurança,
+  rede e disponibilidade estão na [ADR 0009](adr/0009-kustomize-e-padroes-kubernetes.md).
 - **Credenciais AWS:** os SDKs usam a cadeia padrão de credenciais (variáveis de ambiente, IRSA ou role
   do nó). Não há credencial no código.
 
@@ -153,3 +161,5 @@ mensagem de cada campo inválido. Erros internos retornam só `{"error": "Erro i
 | [0005](adr/0005-sem-elasticache.md) | Não provisionar ElastiCache |
 | [0006](adr/0006-aws-academy-labrole.md) | AWS Academy com LabRole |
 | [0007](adr/0007-new-relic-como-apm.md) | New Relic como APM |
+| [0008](adr/0008-moto-como-emulador-local.md) | moto como emulador de SQS e DynamoDB no ambiente local |
+| [0009](adr/0009-kustomize-e-padroes-kubernetes.md) | Kustomize e padrões dos manifestos Kubernetes |
