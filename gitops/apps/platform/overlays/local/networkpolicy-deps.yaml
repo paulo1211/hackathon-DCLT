@@ -1,0 +1,19 @@
+# No kind, PostgreSQL e o emulador de SQS/DynamoDB rodam no namespace solidarytech-deps.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-local-deps
+  namespace: solidarytech
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: solidarytech-deps
+      ports:
+        - protocol: TCP
+          port: 5432
+        - protocol: TCP
+          port: 5000

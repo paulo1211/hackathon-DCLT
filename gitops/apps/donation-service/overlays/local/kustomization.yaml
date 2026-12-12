@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: solidarytech
+resources:
+  - ../../base
+images:
+  - name: solidarytech/donation-service
+    newName: localhost/solidarytech/donation-service
+    newTag: dev
+secretGenerator:
+  - name: donation-service-db
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - DATABASE_URL=postgres://donation:donation@postgres.solidarytech-deps:5432/donation_db?sslmode=disable
+patches:
+  # credenciais fictícias do emulador; na AWS os pods usam a role do nó
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: donation-service
+      data:
+        AWS_ENDPOINT_URL: "http://moto.solidarytech-deps:5000"
+        AWS_ACCESS_KEY_ID: "test"
+        AWS_SECRET_ACCESS_KEY: "test"
+        AWS_SQS_URL: "http://moto.solidarytech-deps:5000/123456789012/solidary-donations"

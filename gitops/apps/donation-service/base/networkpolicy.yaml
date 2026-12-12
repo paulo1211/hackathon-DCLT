@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: donation-service
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: donation-service
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # tráfego do ALB (modo IP) e de dentro da VPC/cluster, só na porta da aplicação
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/8
+      ports:
+        - protocol: TCP
+          port: 8082
+  egress:
+    - ports:
+            - protocol: TCP
+              port: 5432
+            - protocol: TCP
+              port: 443

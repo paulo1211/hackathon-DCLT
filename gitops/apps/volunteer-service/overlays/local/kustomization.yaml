@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: solidarytech
+resources:
+  - ../../base
+images:
+  - name: solidarytech/volunteer-service
+    newName: localhost/solidarytech/volunteer-service
+    newTag: dev
+patches:
+  # credenciais fictícias do emulador; na AWS os pods usam a role do nó
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: volunteer-service
+      data:
+        AWS_ENDPOINT_URL: "http://moto.solidarytech-deps:5000"
+        AWS_ACCESS_KEY_ID: "test"
+        AWS_SECRET_ACCESS_KEY: "test"

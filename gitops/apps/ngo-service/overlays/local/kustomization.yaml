@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: solidarytech
+resources:
+  - ../../base
+images:
+  - name: solidarytech/ngo-service
+    newName: localhost/solidarytech/ngo-service
+    newTag: dev
+secretGenerator:
+  - name: ngo-service-db
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - DATABASE_URL=postgres://ngo:ngo@postgres.solidarytech-deps:5432/ngo_db
