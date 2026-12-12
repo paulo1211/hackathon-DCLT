@@ -1,0 +1,5 @@
+flask
+boto3
+gunicorn
+python-dotenv
+python-json-logger
