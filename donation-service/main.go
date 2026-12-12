@@ -1,9 +1,10 @@
-// donation-service: processamento de doações da SolidaryTech (Hot Path).
+// donation-service registra as doações e publica o evento DonationCreated no SQS.
 //
 // Uso:
 //
-//	donation-service           inicia a API HTTP e o worker do outbox
-//	donation-service migrate   aplica as migrações do banco e sai (Job no Kubernetes)
+//	donation-service              inicia a API HTTP e o worker do outbox
+//	donation-service migrate      aplica as migrações do banco e sai
+//	donation-service healthcheck  consulta /health/ready (a imagem distroless não tem curl)
 package main
 
 import (
@@ -25,6 +26,9 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	_ = godotenv.Load() // .env só existe no ambiente local
 
 	cfg, err := LoadConfig()
@@ -48,7 +52,7 @@ func main() {
 	case "migrate":
 		err = migrate(ctx, cfg, log)
 	default:
-		err = fmt.Errorf("comando desconhecido %q (use: serve | migrate)", cmd)
+		err = fmt.Errorf("comando desconhecido %q (use: serve | migrate | healthcheck)", cmd)
 	}
 	if err != nil {
 		log.Error("encerrando com erro", "error", err)
@@ -187,4 +191,23 @@ func newLogger(level string) *slog.Logger {
 	}
 	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})).
 		With("service", "donation-service")
+}
+
+func healthcheck() int {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8082"
+	}
+	client := http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/health/ready")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "status", resp.StatusCode)
+		return 1
+	}
+	return 0
 }
