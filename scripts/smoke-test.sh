@@ -26,8 +26,9 @@ expect() { # expect STATUS_ESPERADO DESCRIÇÃO RESPOSTA
   echo "ok  $2"
 }
 
-# logo depois do compose up os serviços ainda podem estar subindo
-for url in "$NGO" "$DONATION" "$VOLUNTEER"; do
+# logo depois do compose up os serviços ainda podem estar subindo; pelo ALB as
+# rotas de health não são expostas (SMOKE_SKIP_READY=1)
+[[ "${SMOKE_SKIP_READY:-}" == 1 ]] || for url in "$NGO" "$DONATION" "$VOLUNTEER"; do
   for _ in $(seq 60); do
     [[ "$(request GET "$url/health/ready" 2>/dev/null)" == *" 200" ]] && break
     sleep 1
