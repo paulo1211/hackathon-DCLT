@@ -1,0 +1,190 @@
+// donation-service: processamento de doações da SolidaryTech (Hot Path).
+//
+// Uso:
+//
+//	donation-service           inicia a API HTTP e o worker do outbox
+//	donation-service migrate   aplica as migrações do banco e sai (Job no Kubernetes)
+package main
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/joho/godotenv"
+)
+
+func main() {
+	_ = godotenv.Load() // .env só existe no ambiente local
+
+	cfg, err := LoadConfig()
+	log := newLogger(cfg.LogLevel)
+	if err != nil {
+		log.Error("configuração inválida", "error", err)
+		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+
+	switch cmd {
+	case "serve":
+		err = serve(ctx, cfg, log)
+	case "migrate":
+		err = migrate(ctx, cfg, log)
+	default:
+		err = fmt.Errorf("comando desconhecido %q (use: serve | migrate)", cmd)
+	}
+	if err != nil {
+		log.Error("encerrando com erro", "error", err)
+		os.Exit(1)
+	}
+}
+
+func migrate(ctx context.Context, cfg Config, log *slog.Logger) error {
+	db, err := openDB(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := RunMigrations(ctx, db, log); err != nil {
+		return err
+	}
+	log.Info("migrações concluídas")
+	return nil
+}
+
+func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
+	db, err := openDB(ctx, cfg, log)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	if strings.EqualFold(os.Getenv("MIGRATE_ON_START"), "true") {
+		if err := RunMigrations(ctx, db, log); err != nil {
+			return err
+		}
+	}
+
+	store := NewPostgresStore(db)
+
+	var publisher Publisher = LogPublisher{log: log}
+	if cfg.SQSEnabled() {
+		p, err := NewSQSPublisher(ctx, cfg.AWSRegion, cfg.SQSURL)
+		if err != nil {
+			return err
+		}
+		publisher = p
+		log.Info("integração com AWS SQS ativada", "queue_url", cfg.SQSURL)
+	} else {
+		log.Warn("AWS_SQS_URL não definida: eventos serão apenas registrados em log")
+	}
+
+	workerCtx, stopWorker := context.WithCancel(context.WithoutCancel(ctx))
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		NewOutboxWorker(store, publisher, log, cfg.OutboxPollInterval, cfg.OutboxBatchSize).Run(workerCtx)
+	}()
+
+	app := NewApp(store, log)
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           app.Routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	srvErr := make(chan error, 1)
+	go func() {
+		log.Info("donation-service rodando", "port", cfg.Port)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			srvErr <- err
+		}
+		close(srvErr)
+	}()
+
+	select {
+	case err := <-srvErr:
+		stopWorker()
+		wg.Wait()
+		return err
+	case <-ctx.Done():
+	}
+
+	// readiness vai a 503, as requisições em andamento terminam e o worker fecha o lote atual
+	log.Info("sinal de término recebido; iniciando graceful shutdown")
+	app.shuttingDown.Store(true)
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Error("erro no shutdown do servidor HTTP", "error", err)
+	}
+	stopWorker()
+	wg.Wait()
+	log.Info("donation-service finalizado")
+	return nil
+}
+
+// openDB tenta conectar com backoff até DBConnectTimeout, para o pod não reiniciar
+// em loop enquanto o banco ainda está subindo.
+func openDB(ctx context.Context, cfg Config, log *slog.Logger) (*sql.DB, error) {
+	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("configuração do banco inválida: %w", err)
+	}
+	db.SetMaxOpenConns(cfg.DBMaxOpenConns)
+	db.SetMaxIdleConns(cfg.DBMaxIdleConns)
+	db.SetConnMaxLifetime(cfg.DBConnMaxLifetime)
+
+	deadline := time.Now().Add(cfg.DBConnectTimeout)
+	delay := 500 * time.Millisecond
+	for attempt := 1; ; attempt++ {
+		pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		err = db.PingContext(pingCtx)
+		cancel()
+		if err == nil {
+			log.Info("conectado ao PostgreSQL", "attempt", attempt)
+			return db, nil
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			db.Close()
+			return nil, fmt.Errorf("banco indisponível após %d tentativas: %w", attempt, err)
+		}
+		log.Warn("banco indisponível; nova tentativa", "attempt", attempt, "retry_in", delay.String(), "error", err)
+		select {
+		case <-time.After(delay):
+		case <-ctx.Done():
+		}
+		delay = min(delay*2, 5*time.Second)
+	}
+}
+
+func newLogger(level string) *slog.Logger {
+	var lvl slog.Level
+	if err := lvl.UnmarshalText([]byte(level)); err != nil {
+		lvl = slog.LevelInfo
+	}
+	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})).
+		With("service", "donation-service")
+}
