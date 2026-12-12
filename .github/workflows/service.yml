@@ -1,0 +1,299 @@
+name: service
+
+on:
+  workflow_call:
+    inputs:
+      service:
+        type: string
+        required: true
+      language:
+        description: go ou python
+        type: string
+        required: true
+    secrets:
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
+        required: false
+      AWS_SESSION_TOKEN:
+        required: false
+      ALERT_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_IMAGE: docker.io/aquasec/trivy:0.77.0
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: ${{ inputs.service }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://test:test@localhost:5432/test?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: inputs.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ inputs.service }}/go.mod
+          cache-dependency-path: ${{ inputs.service }}/go.sum
+      - if: inputs.language == 'go'
+        name: Testes (Go)
+        run: |
+          go test -race -covermode=atomic -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out | tail -1
+
+      - if: inputs.language == 'python'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: inputs.language == 'python'
+        name: Testes (Python)
+        run: |
+          uv venv -q --python 3.13 .venv
+          uv pip install -q --python .venv/bin/python -r requirements-dev.txt
+          .venv/bin/pytest --cov=. --cov-report=term --cov-report=xml
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ inputs.service }}
+          path: |
+            ${{ inputs.service }}/coverage.out
+            ${{ inputs.service }}/coverage.xml
+          if-no-files-found: ignore
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: inputs.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ inputs.service }}/go.mod
+          cache-dependency-path: ${{ inputs.service }}/go.sum
+      - if: inputs.language == 'go'
+        name: gofmt e go vet
+        working-directory: ${{ inputs.service }}
+        run: |
+          test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+          go vet ./...
+      - if: inputs.language == 'go'
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.16.0
+          working-directory: ${{ inputs.service }}
+
+      - if: inputs.language == 'python'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: inputs.language == 'python'
+        name: ruff
+        run: |
+          uvx ruff@0.17.7 check ${{ inputs.service }}
+          uvx ruff@0.17.7 format --check ${{ inputs.service }}
+
+  sast:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: inputs.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ inputs.service }}/go.mod
+          cache-dependency-path: ${{ inputs.service }}/go.sum
+      - if: inputs.language == 'go'
+        name: gosec
+        working-directory: ${{ inputs.service }}
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          gosec -no-fail -fmt sarif -out ../sast.sarif ./...
+          gosec -severity medium -confidence medium ./...
+
+      - if: inputs.language == 'python'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - if: inputs.language == 'python'
+        name: bandit
+        run: |
+          uvx --from 'bandit[sarif]==1.9.4' bandit -r ${{ inputs.service }} -x ${{ inputs.service }}/tests,${{ inputs.service }}/.venv -f sarif -o sast.sarif --exit-zero
+          uvx --from 'bandit==1.9.4' bandit -r ${{ inputs.service }} -x ${{ inputs.service }}/tests,${{ inputs.service }}/.venv -ll
+
+      - if: always() && hashFiles('sast.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: sast.sarif
+          category: sast-${{ inputs.service }}
+
+  sca:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy nas dependências
+        run: |
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
+            --format sarif --output /src/sca.sarif /src/${{ inputs.service }}
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /src/${{ inputs.service }}
+      - if: always() && hashFiles('sca.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: sca.sarif
+          category: sca-${{ inputs.service }}
+
+  image:
+    needs: [test, lint, sast, sca]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      security-events: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    env:
+      LOCAL_TAG: solidarytech/${{ inputs.service }}:${{ github.sha }}
+      # publica no ECR e atualiza o GitOps só na main e com credenciais da AWS configuradas;
+      # nos outros casos a pipeline só valida
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (vars.AWS_CI_ROLE_ARN != '' || secrets.AWS_ACCESS_KEY_ID != '') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ inputs.service }}
+          tags: ${{ env.LOCAL_TAG }}
+          load: true
+          push: false
+          provenance: false
+          cache-from: type=gha,scope=${{ inputs.service }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.service }}
+
+      - name: Trivy na imagem
+        run: |
+          docker save "$LOCAL_TAG" -o image.tar
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" image --quiet --input /src/image.tar \
+            --format sarif --output /src/image.sarif
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" image --quiet --input /src/image.tar \
+            --format cyclonedx --output /src/sbom.cdx.json
+          docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" image --quiet --input /src/image.tar \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+
+      - if: always() && hashFiles('image.sarif') != ''
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: image.sarif
+          category: image-${{ inputs.service }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ inputs.service }}
+          path: sbom.cdx.json
+
+      # Conta própria: role via OIDC. AWS Academy: credenciais temporárias nos secrets.
+      - if: env.PUBLISH == 'true' && vars.AWS_CI_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_CI_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      - if: env.PUBLISH == 'true' && vars.AWS_CI_ROLE_ARN == ''
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - if: env.PUBLISH == 'true'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - if: env.PUBLISH == 'true'
+        id: push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          image="$REGISTRY/solidarytech/${{ inputs.service }}:${{ github.sha }}"
+          docker tag "$LOCAL_TAG" "$image"
+          docker push "$image"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  gitops:
+    needs: image
+    if: needs.image.outputs.image != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # um serviço por vez, para os commits no overlay não conflitarem
+    concurrency:
+      group: gitops-update
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Atualiza a imagem no overlay de produção
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          curl -fsSL https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv5.8.3/kustomize_v5.8.3_linux_amd64.tar.gz | tar xz
+          overlay="gitops/apps/$SERVICE/overlays/production"
+          (cd "$overlay" && ../../../../../kustomize edit set image "solidarytech/$SERVICE=$IMAGE")
+          rm kustomize
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$overlay/kustomization.yaml"
+          git diff --cached --quiet && exit 0
+          git commit -m "deploy($SERVICE): ${GITHUB_SHA::7}"
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
+
+  notify:
+    needs: [test, lint, sast, sca, image, gitops]
+    if: failure()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/notify
+        with:
+          webhook-url: ${{ secrets.ALERT_WEBHOOK_URL }}

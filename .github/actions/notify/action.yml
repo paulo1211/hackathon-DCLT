@@ -1,0 +1,20 @@
+name: Avisa falha
+description: Manda a falha do workflow para um webhook do Discord ou do Slack, se houver um configurado.
+inputs:
+  webhook-url:
+    description: URL do webhook (secret ALERT_WEBHOOK_URL)
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: Envia aviso
+      if: inputs.webhook-url != ''
+      shell: bash
+      env:
+        WEBHOOK: ${{ inputs.webhook-url }}
+        TEXT: "Falha em ${{ github.workflow }} (${{ github.ref_name }}): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      run: |
+        # Discord lê "content", Slack lê "text"; mandar os dois serve aos dois.
+        payload=$(jq -n --arg t "$TEXT" '{content: $t, text: $t}')
+        curl -fsS -X POST -H 'Content-Type: application/json' -d "$payload" "$WEBHOOK"
