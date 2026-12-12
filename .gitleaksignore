@@ -1,0 +1,3 @@
+# Segredo falso usado pela verificação da Fase 3 para testar o bloqueio do Gitleaks.
+# O arquivo atual monta o valor em tempo de execução; esta linha só cobre o commit antigo.
+a3d810bf43122c6bb77bb8e889cb0b790990d9aa:scripts/verify/fase3.py:generic-api-key:558
