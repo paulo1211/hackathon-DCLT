@@ -1,0 +1,122 @@
+# Ambiente local completo: PostgreSQL, emulador de SQS/DynamoDB (moto) e os três serviços.
+# Uso: docker compose up -d --build   (ou podman compose)
+
+x-aws-local: &aws-local
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_ENDPOINT_URL: http://moto:5000
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
+services:
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./local/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro,z
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d donation_db"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  moto:
+    image: docker.io/motoserver/moto:5.2.7
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/')"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  aws-init:
+    build: ./volunteer-service
+    image: localhost/solidarytech/volunteer-service:dev
+    command: ["python", "/init/aws-init.py"]
+    environment:
+      <<: *aws-local
+      AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+    volumes:
+      - ./local/aws-init.py:/init/aws-init.py:ro,z
+    depends_on:
+      moto:
+        condition: service_healthy
+
+  ngo-migrate:
+    build: ./ngo-service
+    image: localhost/solidarytech/ngo-service:dev
+    command: ["python", "migrate.py"]
+    environment:
+      DATABASE_URL: postgres://ngo:ngo@postgres:5432/ngo_db
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ngo-service:
+    image: localhost/solidarytech/ngo-service:dev
+    <<: *hardening
+    environment:
+      DATABASE_URL: postgres://ngo:ngo@postgres:5432/ngo_db
+    ports: ["8081:8081"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      ngo-migrate:
+        condition: service_completed_successfully
+
+  donation-migrate:
+    build: ./donation-service
+    image: localhost/solidarytech/donation-service:dev
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: postgres://donation:donation@postgres:5432/donation_db?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  donation-service:
+    image: localhost/solidarytech/donation-service:dev
+    <<: *hardening
+    environment:
+      <<: *aws-local
+      DATABASE_URL: postgres://donation:donation@postgres:5432/donation_db?sslmode=disable
+      AWS_SQS_URL: http://moto:5000/123456789012/solidary-donations
+    ports: ["8082:8082"]
+    healthcheck:
+      test: ["CMD", "/donation-service", "healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      donation-migrate:
+        condition: service_completed_successfully
+      aws-init:
+        condition: service_completed_successfully
+
+  volunteer-service:
+    image: localhost/solidarytech/volunteer-service:dev
+    <<: *hardening
+    environment:
+      <<: *aws-local
+      AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
+    ports: ["8083:8083"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8083/health/ready')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      aws-init:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
