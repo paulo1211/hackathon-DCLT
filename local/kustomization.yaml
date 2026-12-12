@@ -1,0 +1,18 @@
+# Dependências do ambiente local no kind (namespace separado, sem as restrições de produção).
+# Uso: kubectl apply -k local/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: solidarytech-deps
+resources:
+  - kubernetes.yaml
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - init.sql=postgres-init.sql
+  - name: aws-init
+    files:
+      - aws-init.py
+images:
+  - name: solidarytech/volunteer-service
+    newName: localhost/solidarytech/volunteer-service
+    newTag: dev
