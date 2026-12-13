@@ -25,8 +25,9 @@ serviços da AWS e de onde vêm os segredos.
   - PodDisruptionBudget;
   - `preStop` de 5 segundos, para o pod sair do balanceador antes de receber o SIGTERM.
 - **HPA por CPU** (70%), com subida rápida e descida lenta (5 minutos de estabilização).
-- **Migrações em Job**, marcado como hook `PreSync` do ArgoCD: a migração roda antes de cada deploy, e
-  não na subida de cada pod.
+- **Migrações em Job**, marcado como hook de Sync do ArgoCD na onda -1: a migração roda antes do
+  Deployment em cada deploy, e não na subida de cada pod. Não é PreSync porque no primeiro deploy o
+  ConfigMap e a ServiceAccount do serviço ainda não existiriam.
 - **Um único ALB** (AWS Load Balancer Controller, alvos em modo IP) com as rotas `/ngos`, `/donations` e
   `/volunteers`.
 

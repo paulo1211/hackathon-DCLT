@@ -219,8 +219,12 @@ def static_checks(r: Report) -> None:
         r.check("Segurança", f"{svc}: nenhum Secret versionado no overlay production", not find(docs, "Secret"))
         if svc != "volunteer-service":
             job = find(docs, "Job", f"{svc}-migrate")
-            hook = job[0]["metadata"].get("annotations", {}).get("argocd.argoproj.io/hook") if job else None
-            r.check("Migrações", f"{svc}: Job de migração como hook PreSync do ArgoCD", hook == "PreSync")
+            ann = job[0]["metadata"].get("annotations", {}) if job else {}
+            r.check(
+                "Migrações",
+                f"{svc}: Job de migração como hook de Sync antes do Deployment",
+                ann.get("argocd.argoproj.io/hook") == "Sync" and ann.get("argocd.argoproj.io/sync-wave") == "-1",
+            )
 
     platform = built.get("platform/production", [])
     # na AWS o namespace é criado pelo Terraform; o overlay local traz o mesmo manifesto
