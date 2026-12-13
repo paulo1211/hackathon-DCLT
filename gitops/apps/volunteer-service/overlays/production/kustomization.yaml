@@ -3,34 +3,34 @@ kind: Kustomization
 namespace: solidarytech
 # O Secret volunteer-service-db é criado pelo Terraform a partir do Secrets Manager.
 resources:
-  - ../../base
+- ../../base
 # A pipeline grava aqui o registro do ECR e a tag da imagem publicada.
 images:
-  - name: solidarytech/volunteer-service
-    newName: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech/volunteer-service
-    newTag: latest
-patches:
+- name: solidarytech/volunteer-service
+  newName: 788795537852.dkr.ecr.us-east-1.amazonaws.com/solidarytech/volunteer-service
+  newTag: 423a2bbc86f14a78158493025e8ceab636d36c25
   # fila, tabela e região criadas pelo Terraform (ConfigMap aws-resources)
-  - target:
-      kind: Deployment
-      name: volunteer-service
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/envFrom/-
-        value:
-          configMapRef:
-            name: aws-resources
   # credenciais da Pod Identity: o agente do EKS responde neste endereço link-local
-  - target:
-      kind: NetworkPolicy
-      name: volunteer-service
-    patch: |-
-      - op: add
-        path: /spec/egress/-
-        value:
-          to:
-            - ipBlock:
-                cidr: 169.254.170.23/32
-          ports:
-            - protocol: TCP
-              port: 80
+patches:
+- patch: |-
+    - op: add
+      path: /spec/template/spec/containers/0/envFrom/-
+      value:
+        configMapRef:
+          name: aws-resources
+  target:
+    kind: Deployment
+    name: volunteer-service
+- patch: |-
+    - op: add
+      path: /spec/egress/-
+      value:
+        to:
+          - ipBlock:
+              cidr: 169.254.170.23/32
+        ports:
+          - protocol: TCP
+            port: 80
+  target:
+    kind: NetworkPolicy
+    name: volunteer-service
