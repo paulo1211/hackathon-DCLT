@@ -21,6 +21,13 @@ locals {
   bucket_id  = var.use_lab_role ? terraform_data.academy_bucket[0].output : aws_s3_bucket.state[0].id
 }
 
+# Bloqueio de acesso público e criptografia com CMK estão nos recursos abaixo, que apontam para o
+# bucket por local.bucket_id. O Trivy não acompanha essa referência condicional e acusaria falta deles.
+#trivy:ignore:AWS-0086
+#trivy:ignore:AWS-0087
+#trivy:ignore:AWS-0091
+#trivy:ignore:AWS-0093
+#trivy:ignore:AWS-0132
 resource "aws_s3_bucket" "state" {
   count  = var.use_lab_role ? 0 : 1
   bucket = local.bucket
