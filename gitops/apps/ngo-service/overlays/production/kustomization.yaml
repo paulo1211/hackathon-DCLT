@@ -3,9 +3,9 @@ kind: Kustomization
 namespace: solidarytech
 # O Secret ngo-service-db é criado pelo Terraform a partir do Secrets Manager.
 resources:
-  - ../../base
+- ../../base
 # A pipeline grava aqui o registro do ECR e a tag da imagem publicada.
 images:
-  - name: solidarytech/ngo-service
-    newName: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech/ngo-service
-    newTag: latest
+- name: solidarytech/ngo-service
+  newName: 788795537852.dkr.ecr.us-east-1.amazonaws.com/solidarytech/ngo-service
+  newTag: 423a2bbc86f14a78158493025e8ceab636d36c25
