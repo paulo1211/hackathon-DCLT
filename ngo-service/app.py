@@ -145,4 +145,5 @@ def _build_default_app() -> Flask:
 app = _build_default_app()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=Config.from_env().port)
+    # servidor de desenvolvimento; dentro do contêiner precisa ouvir em todas as interfaces
+    app.run(host="0.0.0.0", port=Config.from_env().port)  # nosec B104

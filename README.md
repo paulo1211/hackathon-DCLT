@@ -34,8 +34,16 @@ Os contratos de API estão descritos na [documentação de arquitetura](docs/arq
 ├── volunteer-service/    Flask + DynamoDB
 ├── compose.yaml          ambiente local completo
 ├── local/                dependências do ambiente local (PostgreSQL, emulador AWS, cluster kind)
-├── gitops/apps/          manifestos Kubernetes (Kustomize), um diretório por app
-├── scripts/              smoke test, subida do kind e verificação dos requisitos
+├── gitops/
+│   ├── apps/             manifestos Kubernetes (Kustomize), um diretório por app
+│   └── argocd/           Applications do ArgoCD por ambiente (app-of-apps)
+├── terraform/
+│   ├── bootstrap/        bucket do state
+│   ├── modules/          rede, EKS, RDS, SQS, DynamoDB, ECR, orçamento, ArgoCD...
+│   ├── stack/            composição dos módulos
+│   └── envs/             primary (us-east-1) e dr (us-west-2)
+├── .github/workflows/    pipelines dos serviços, Terraform, manifestos e segredos
+├── scripts/              smoke test, kind, operação na AWS e verificação dos requisitos
 └── docs/
     ├── arquitetura/      diagramas e ADRs
     └── evidencias/       resultados da verificação
@@ -95,6 +103,20 @@ Cada serviço também roda direto na máquina, com Python 3.13 e Go 1.26:
 
 Sem `AWS_SQS_URL`, o donation-service funciona normalmente e só registra os eventos no log.
 
+## Na AWS
+
+O passo a passo para criar o ambiente, configurar o GitHub Actions, fazer o primeiro deploy e destruir
+tudo está em [docs/operacao-aws.md](docs/operacao-aws.md). Resumo:
+
+```bash
+export AWS_PROFILE=<profile da conta>   # ou: source .academy/env no AWS Academy
+make tf-bootstrap                        # bucket do state, uma vez por conta
+make tf-apply                            # rede, EKS, RDS, SQS, DynamoDB, ECR, ArgoCD
+make kubeconfig && make argocd-status
+make aws-smoke                           # fluxo completo pelo ALB
+make tf-destroy
+```
+
 ## Verificação dos requisitos
 
 Cada fase tem um script que confere os requisitos de forma automatizada e grava o resultado em
@@ -104,6 +126,8 @@ Cada fase tem um script que confere os requisitos de forma automatizada e grava 
 make verify-quick   # só checagens estáticas, alguns segundos
 make verify-fase1   # Fase 1: testes, varredura de dependências e testes ponta a ponta
 make verify-fase2   # Fase 2: imagens, Trivy, compose e deploy num cluster kind
+make verify-fase3   # Fase 3: Terraform, pipelines, GitOps e bloqueios de segurança, sem usar a AWS
+make verify-fase3-aws  # Fase 3 com o ambiente no ar: drift, tags, ArgoCD e fluxo pelo ALB
 make verify         # todas as fases entregues até agora
 ```
 
@@ -139,7 +163,7 @@ No volunteer-service o DynamoDB é simulado com o [moto](https://github.com/getm
 |---|---|---|
 | 1 | Cultura DevOps, cloud e arquitetura | concluída |
 | 2 | Containers e Kubernetes | concluída |
-| 3 | Terraform, CI/CD, DevSecOps e GitOps | pendente |
+| 3 | Terraform, CI/CD, DevSecOps e GitOps | em andamento: código pronto, falta aplicar na AWS |
 | 4 | Observabilidade e APM | pendente |
 | 5 | SRE, FinOps, ITSM/AIOps e Disaster Recovery | pendente |
 

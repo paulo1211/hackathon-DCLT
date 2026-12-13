@@ -41,3 +41,9 @@ crash.log
 .DS_Store
 *.swp
 
+
+# Terraform: configuração local do backend e planos salvos
+backend.hcl
+tfplan
+*.tfplan
+.kube/

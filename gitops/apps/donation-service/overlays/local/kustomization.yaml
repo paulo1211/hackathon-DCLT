@@ -14,7 +14,7 @@ secretGenerator:
     literals:
       - DATABASE_URL=postgres://donation:donation@postgres.solidarytech-deps:5432/donation_db?sslmode=disable
 patches:
-  # credenciais fictícias do emulador; na AWS os pods usam a role do nó
+  # credenciais fictícias do emulador; na AWS vêm da Pod Identity da ServiceAccount
   - patch: |-
       apiVersion: v1
       kind: ConfigMap

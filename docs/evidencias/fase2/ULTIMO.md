@@ -1,7 +1,7 @@
 # Verificação - Fase 2: Containers e Kubernetes
 
-- **Executado em:** 12/12/2026 12:48:21 (252s)
-- **Commit:** `66bf17a + alterações não commitadas`
+- **Executado em:** 12/12/2026 19:57:11 (262s)
+- **Commit:** `97b3c49 + alterações não commitadas`
 - **Resultado:** 107/107 aprovados, 0 falhas, 0 avisos
 
 | Resultado | Área | Verificação | Detalhe |
@@ -33,7 +33,7 @@
 | ok | Compose | [Ambiente local (compose)] Script de smoke test |  |
 | ok | Manifestos | [Manifestos Kubernetes] Overlays local e production para cada app | 8 overlays |
 | ok | Manifestos | [Manifestos Kubernetes] kustomize build de todos os overlays |  |
-| ok | Manifestos | [Manifestos Kubernetes] kubeconform (schema estrito, Kubernetes 1.34) | Summary: 65 resources found parsing stdin - Valid: 65, Invalid: 0, Errors: 0, Skipped: 0 |
+| ok | Manifestos | [Manifestos Kubernetes] kubeconform (schema estrito, Kubernetes 1.34) | Summary: 64 resources found parsing stdin - Valid: 64, Invalid: 0, Errors: 0, Skipped: 0 |
 | ok | Manifestos | [Manifestos Kubernetes] ngo-service: Deployment no overlay production |  |
 | ok | Probes | [Manifestos Kubernetes] ngo-service: startup, liveness (/health/live) e readiness (/health/ready) | {'startupProbe': '/health/live', 'livenessProbe': '/health/live', 'readinessProbe': '/health/ready'} |
 | ok | Recursos | [Manifestos Kubernetes] ngo-service: requests e limits de CPU e memória | requests {'cpu': '100m', 'memory': '192Mi'} limits {'cpu': '500m', 'memory': '384Mi'} |
@@ -81,13 +81,13 @@
 | ok | Segurança | [Manifestos Kubernetes] Namespace com Pod Security Admission restricted |  |
 | ok | Rede | [Manifestos Kubernetes] NetworkPolicy default-deny no namespace |  |
 | ok | Exposição | [Manifestos Kubernetes] Ingress (ALB) com rotas para os três serviços | {'/ngos': 'ngo-service', '/donations': 'donation-service', '/volunteers': 'volunteer-service'} |
-| ok | Imagens | [Build e varredura das imagens] ngo-service: build | 3acb9d25fe82097779367bae047833e45ee112a18517b35fd459230ddfe32ccb |
+| ok | Imagens | [Build e varredura das imagens] ngo-service: build | f59ffd56c878d4c928a3eaaf4fdb04557f80dc62de73de6297a5022d9bf5e792 |
 | ok | Imagens | [Build e varredura das imagens] ngo-service: tamanho até 250 MB | 171.7 MB |
 | ok | Imagens | [Build e varredura das imagens] ngo-service: usuário da imagem não é root | 10001:10001 |
-| ok | Imagens | [Build e varredura das imagens] donation-service: build | 7cdcb0abd3b60766405f5ceb7360354118d35b22a13ad97baafc5f9d2668c36c |
+| ok | Imagens | [Build e varredura das imagens] donation-service: build | 488a800e9eccb3dca001fc96a38a555d5e37d30faf8faaa26844975be7539d71 |
 | ok | Imagens | [Build e varredura das imagens] donation-service: tamanho até 30 MB | 17.7 MB |
 | ok | Imagens | [Build e varredura das imagens] donation-service: usuário da imagem não é root | 65532:65532 |
-| ok | Imagens | [Build e varredura das imagens] volunteer-service: build | fa3f357f01a33b93b624e05efb8424841d8f0c8a9edc2dfa37deb7d87aaa1f1a |
+| ok | Imagens | [Build e varredura das imagens] volunteer-service: build | 37947a146380a25fd20744b8db04849c0c0a697b35d1257534de4395430a0f64 |
 | ok | Imagens | [Build e varredura das imagens] volunteer-service: tamanho até 250 MB | 190.0 MB |
 | ok | Imagens | [Build e varredura das imagens] volunteer-service: usuário da imagem não é root | 10001:10001 |
 | ok | Segurança | [Build e varredura das imagens] ngo-service: Trivy sem HIGH/CRITICAL com correção disponível | limpo |
@@ -111,8 +111,8 @@
 | ok | Rede | [Deploy num cluster kind] NetworkPolicy bloqueia saída para a internet |  |
 | ok | Kubernetes | [Deploy num cluster kind] Smoke test pelo Service de cada app | smoke test concluído (ngo_id=3) |
 | ok | Escalabilidade | [Deploy num cluster kind] HPA recebe métricas de CPU (metrics-server) |  |
-| ok | Escalabilidade | [Deploy num cluster kind] HPA aumenta as réplicas do donation-service sob carga | donation-service    Deployment/donation-service    cpu: 170%/70%   2         10        2          79s |
-| ok | Disponibilidade | [Deploy num cluster kind] Rolling update do donation-service sem nenhuma requisição com erro | 5289 ok, 0 erros |
+| ok | Escalabilidade | [Deploy num cluster kind] HPA aumenta as réplicas do donation-service sob carga | donation-service    Deployment/donation-service    cpu: 875%/70%   2         10        2          61s |
+| ok | Disponibilidade | [Deploy num cluster kind] Rolling update do donation-service sem nenhuma requisição com erro | 5229 ok, 0 erros |
 
 ## Saídas das ferramentas
 
@@ -155,14 +155,14 @@ deployment.apps/donation-service condition met
 deployment.apps/ngo-service condition met
 deployment.apps/volunteer-service condition met
 NAME                                 READY   STATUS      RESTARTS   AGE   IP           NODE                          NOMINATED NODE   READINESS GATES
-donation-service-5c96bcf65f-6czlj    1/1     Running     0          5s    10.244.2.7   solidarytech-verify-worker    <none>           <none>
-donation-service-5c96bcf65f-8hqmd    1/1     Running     0          5s    10.244.1.4   solidarytech-verify-worker2   <none>           <none>
-donation-service-migrate-gt6j6       0/1     Completed   0          5s    10.244.1.5   solidarytech-verify-worker2   <none>           <none>
-ngo-service-79755d44d-84g6c          1/1     Running     0          6s    10.244.2.6   solidarytech-verify-worker    <none>           <none>
-ngo-service-79755d44d-qgpvv          1/1     Running     0          6s    10.244.1.3   solidarytech-verify-worker2   <none>           <none>
-ngo-service-migrate-ff7wt            0/1     Completed   0          6s    10.244.2.5   solidarytech-verify-worker    <none>           <none>
-volunteer-service-7b4b7b76df-d89xt   1/1     Running     0          5s    10.244.2.8   solidarytech-verify-worker    <none>           <none>
-volunteer-service-7b4b7b76df-mbjn5   1/1     Running     0          5s    10.244.1.6   solidarytech-verify-worker2   <none>           <none>
+donation-service-5c96bcf65f-9m2nl    1/1     Running     0          5s    10.244.1.4   solidarytech-verify-worker2   <none>           <none>
+donation-service-5c96bcf65f-cv2kc    1/1     Running     0          5s    10.244.2.7   solidarytech-verify-worker    <none>           <none>
+donation-service-migrate-vms84       0/1     Completed   0          5s    10.244.1.5   solidarytech-verify-worker2   <none>           <none>
+ngo-service-79755d44d-m6fjd          1/1     Running     0          6s    10.244.1.3   solidarytech-verify-worker2   <none>           <none>
+ngo-service-79755d44d-nllrk          1/1     Running     0          6s    10.244.2.6   solidarytech-verify-worker    <none>           <none>
+ngo-service-migrate-xdvm5            0/1     Completed   0          6s    10.244.2.5   solidarytech-verify-worker    <none>           <none>
+volunteer-service-7b4b7b76df-l7zbg   1/1     Running     0          5s    10.244.1.6   solidarytech-verify-worker2   <none>           <none>
+volunteer-service-7b4b7b76df-w44sg   1/1     Running     0          5s    10.244.2.8   solidarytech-verify-worker    <none>           <none>
 using podman due to KIND_EXPERIMENTAL_PROVIDER
 enabling experimental podman provider
 Creating cluster "solidarytech-verify" ...
@@ -185,16 +185,16 @@ You can now use your cluster with:
 
 kubectl cluster-info --context kind-solidarytech-verify
 
-Not sure what to do next?   Check out https://kind.sigs.k8s.io/docs/user/quick-start/
+Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 
 Copying blob sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698
 Copying blob sha256:44c47efe01a11b4195ee9e7ec5f9a2b5d3470b9d598a60e249274490a466289a
 Copying blob sha256:4a70c909e606e9b43c928c8e3a4e2597f16851acb82fe02120cd6cf54bc6b79e
 Copying blob sha256:38d5992455ab6eb72ae9048fbf38b995a0158315199c3be290c129bd76b6f69d
 Copying blob sha256:9898f1b360077a2d066787c87b43cc5173c517a53bab96a31e4f963e4979c379
 Copying blob sha256:3285396acb4823f27e997cf460cc092d3156ec2c74c51fc79cf9bda0626578e9
-Copying blob sha256:43acae5d0bbd55b96f8a9de8c102c72b74843a4ae81f360b180548189869b26b
-Copying blob sha256:f1bbef466e8d0317a4bdd775b37955402658cb9878cb1c3307171ab157d5591e
-Copying config sha256:3acb9d25fe82097779367bae047833e45ee112a18517b35fd459230ddfe32ccb
+Copying blob sha256:75d5edf7d6f9ba7a396f0d18fbed4a6823f61cb62c9334eba46883dfa86af0da
+Copying blob sha256:3c2ac999ee5a92f7f4d80ac64c4b5ea6c909dd2e44dd8ac36862cd76669b2764
+Copying config sha256:f59ffd56c878d4c928a3eaaf4fdb04557f80dc62de73de6297a5022d9bf5e792
 Writing manifest to image destination
 using podman due to KIND_EXPERIMENTAL_PROVIDER
 enabling experimental podman provider
@@ -211,8 +211,8 @@ Copying blob sha256:4cde6b0bb6f50a5f255eef7b2a42162c661cf776b803225dcac9a659e396
 Copying blob sha256:ad51d0769d16ba578106a177987dfe3d2e02c1668c852b795b2f6b024068242a
 Copying blob sha256:f0e42608573850bddc6e1dcabb8a6ea34676a336964b3dbf006a4451f448be9f
 Copying blob sha256:0762a1f6557d1e88a761ab05aa7f65a10dc0e559913ea13befb873d907e1a396
-Copying blob sha256:1ca4fc9f14062b0b370a81f1fcf1f97f1076c3a9b2a40f774385b3b772c319cf
-Copying config sha256:7cdcb0abd3b60766405f5ceb7360354118d35b22a13ad97baafc5f9d2668c36c
+Copying blob sha256:ef0fe59c4c55bb7e9253885b3abff6e6ce43135e6acbbe5bee235e575550f991
+Copying config sha256:488a800e9eccb3dca001fc96a38a555d5e37d30faf8faaa26844975be7539d71
 Writing manifest to image destination
 using podman due to KIND_EXPERIMENTAL_PROVIDER
 enabling experimental podman provider
@@ -222,9 +222,9 @@ Copying blob sha256:4a70c909e606e9b43c928c8e3a4e2597f16851acb82fe02120cd6cf54bc6
 Copying blob sha256:38d5992455ab6eb72ae9048fbf38b995a0158315199c3be290c129bd76b6f69d
 Copying blob sha256:9d3d4d5ab8ad9c574895154979ee46b5c14e744fa314863dfdd2b1b9a8455af5
 Copying blob sha256:ee4f3a6aca4178cc67e72c2c8e53886f3aa5b5c2e6a5150da43427a81dac2544
-Copying blob sha256:e5c45f3bb66e79bf86f4dac40b9717c34811bb8279fc6f52695ee257c49beaa6
-Copying blob sha256:8150c11b9f67cc171cdfb174541df7867e9db44051815c37929c97447dda3de8
-Copying config sha256:fa3f357f01a33b93b624e05efb8424841d8f0c8a9edc2dfa37deb7d87aaa1f1a
+Copying blob sha256:8dc58aa9168bdf0f080d88976abf25416a8d73a9a7bba93d3fbfaad4dae41c80
+Copying blob sha256:dd099d46bb0b9720149512cfdc5cc3570e36b90e9a33cc72c578200e324dbf8b
+Copying config sha256:37947a146380a25fd20744b8db04849c0c0a697b35d1257534de4395430a0f64
 Writing manifest to image destination
 using podman due to KIND_EXPERIMENTAL_PROVIDER
 enabling experimental podman provider
@@ -236,14 +236,14 @@ enabling experimental podman provider
 
 ```text
 NAME                                 READY   STATUS      RESTARTS   AGE   IP           NODE                          NOMINATED NODE   READINESS GATES
-donation-service-5c96bcf65f-6czlj    1/1     Running     0          5s    10.244.2.7   solidarytech-verify-worker    <none>           <none>
-donation-service-5c96bcf65f-8hqmd    1/1     Running     0          5s    10.244.1.4   solidarytech-verify-worker2   <none>           <none>
-donation-service-migrate-gt6j6       0/1     Completed   0          5s    10.244.1.5   solidarytech-verify-worker2   <none>           <none>
-ngo-service-79755d44d-84g6c          1/1     Running     0          6s    10.244.2.6   solidarytech-verify-worker    <none>           <none>
-ngo-service-79755d44d-qgpvv          1/1     Running     0          6s    10.244.1.3   solidarytech-verify-worker2   <none>           <none>
-ngo-service-migrate-ff7wt            0/1     Completed   0          6s    10.244.2.5   solidarytech-verify-worker    <none>           <none>
-volunteer-service-7b4b7b76df-d89xt   1/1     Running     0          5s    10.244.2.8   solidarytech-verify-worker    <none>           <none>
-volunteer-service-7b4b7b76df-mbjn5   1/1     Running     0          5s    10.244.1.6   solidarytech-verify-worker2   <none>           <none>
+donation-service-5c96bcf65f-9m2nl    1/1     Running     0          6s    10.244.1.4   solidarytech-verify-worker2   <none>           <none>
+donation-service-5c96bcf65f-cv2kc    1/1     Running     0          6s    10.244.2.7   solidarytech-verify-worker    <none>           <none>
+donation-service-migrate-vms84       0/1     Completed   0          6s    10.244.1.5   solidarytech-verify-worker2   <none>           <none>
+ngo-service-79755d44d-m6fjd          1/1     Running     0          7s    10.244.1.3   solidarytech-verify-worker2   <none>           <none>
+ngo-service-79755d44d-nllrk          1/1     Running     0          7s    10.244.2.6   solidarytech-verify-worker    <none>           <none>
+ngo-service-migrate-xdvm5            0/1     Completed   0          7s    10.244.2.5   solidarytech-verify-worker    <none>           <none>
+volunteer-service-7b4b7b76df-l7zbg   1/1     Running     0          6s    10.244.1.6   solidarytech-verify-worker2   <none>           <none>
+volunteer-service-7b4b7b76df-w44sg   1/1     Running     0          6s    10.244.2.8   solidarytech-verify-worker    <none>           <none>
 ```
 
 </details>
@@ -252,9 +252,9 @@ volunteer-service-7b4b7b76df-mbjn5   1/1     Running     0          5s    10.244
 
 ```text
 NAME                REFERENCE                      TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
-donation-service    Deployment/donation-service    cpu: 170%/70%   2         10        2          79s
-ngo-service         Deployment/ngo-service         cpu: 1%/70%     2         5         2          80s
-volunteer-service   Deployment/volunteer-service   cpu: 1%/70%     2         5         2          79s
+donation-service    Deployment/donation-service    cpu: 875%/70%   2         10        2          61s
+ngo-service         Deployment/ngo-service         cpu: 1%/70%     2         5         2          62s
+volunteer-service   Deployment/volunteer-service   cpu: 2%/70%     2         5         2          61s
 ```
 
 </details>

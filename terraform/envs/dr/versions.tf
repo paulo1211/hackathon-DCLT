@@ -1,0 +1,29 @@
+terraform {
+  required_version = ">= 1.10.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.0"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 3.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+
+  # bucket e região vêm de backend.hcl (terraform init -backend-config=backend.hcl)
+  backend "s3" {
+    key          = "solidarytech/dr/terraform.tfstate"
+    encrypt      = true
+    use_lockfile = true
+  }
+}

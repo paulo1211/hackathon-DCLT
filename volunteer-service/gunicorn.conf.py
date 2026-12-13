@@ -33,4 +33,4 @@ logconfig_dict = {
 loglevel = os.getenv("LOG_LEVEL", "info").lower()
 
 # /dev/shm porque o sistema de arquivos do contêiner vai ser somente leitura
-worker_tmp_dir = "/dev/shm"  # noqa: S108 - memória compartilhada do contêiner, não arquivo temporário
+worker_tmp_dir = "/dev/shm"  # noqa: S108  # nosec B108

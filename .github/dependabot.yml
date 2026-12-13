@@ -1,0 +1,17 @@
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /donation-service
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directories: [/ngo-service, /volunteer-service]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directories: [/donation-service, /ngo-service, /volunteer-service]
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: terraform
+    directories: [/terraform/bootstrap, /terraform/envs/primary, /terraform/envs/dr]
+    schedule: { interval: weekly }

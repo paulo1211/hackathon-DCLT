@@ -1,10 +1,36 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: solidarytech
-# o Secret volunteer-service-db vem de fora do Git (Fase 3)
+# O Secret volunteer-service-db é criado pelo Terraform a partir do Secrets Manager.
 resources:
   - ../../base
+# A pipeline grava aqui o registro do ECR e a tag da imagem publicada.
 images:
   - name: solidarytech/volunteer-service
     newName: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/solidarytech/volunteer-service
     newTag: latest
+patches:
+  # fila, tabela e região criadas pelo Terraform (ConfigMap aws-resources)
+  - target:
+      kind: Deployment
+      name: volunteer-service
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          configMapRef:
+            name: aws-resources
+  # credenciais da Pod Identity: o agente do EKS responde neste endereço link-local
+  - target:
+      kind: NetworkPolicy
+      name: volunteer-service
+    patch: |-
+      - op: add
+        path: /spec/egress/-
+        value:
+          to:
+            - ipBlock:
+                cidr: 169.254.170.23/32
+          ports:
+            - protocol: TCP
+              port: 80

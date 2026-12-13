@@ -8,7 +8,7 @@ images:
     newName: localhost/solidarytech/volunteer-service
     newTag: dev
 patches:
-  # credenciais fictícias do emulador; na AWS os pods usam a role do nó
+  # credenciais fictícias do emulador; na AWS vêm da Pod Identity da ServiceAccount
   - patch: |-
       apiVersion: v1
       kind: ConfigMap

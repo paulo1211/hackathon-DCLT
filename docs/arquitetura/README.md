@@ -147,8 +147,15 @@ mensagem de cada campo inválido. Erros internos retornam só `{"error": "Erro i
   - a varredura do Trivy não aponta vulnerabilidades HIGH ou CRITICAL com correção disponível.
 - **Kubernetes:** os manifestos ficam em `gitops/apps/<app>/{base,overlays}`. As regras de segurança,
   rede e disponibilidade estão na [ADR 0009](adr/0009-kustomize-e-padroes-kubernetes.md).
-- **Credenciais AWS:** os SDKs usam a cadeia padrão de credenciais (variáveis de ambiente, IRSA ou role
-  do nó). Não há credencial no código.
+- **Credenciais AWS:** os SDKs usam a cadeia padrão de credenciais. No EKS cada serviço recebe uma role
+  própria pela Pod Identity (ou a LabRole do nó no modo AWS Academy). Não há credencial no código nem nos
+  manifestos.
+- **Infraestrutura:** Terraform em `terraform/`, com um stack comum (`terraform/stack`) aplicado nos
+  ambientes `envs/primary` (us-east-1) e `envs/dr` (us-west-2). O state fica num bucket S3 criado por
+  `terraform/bootstrap`.
+- **Entrega:** GitHub Actions testa, analisa, publica a imagem no ECR e grava a nova tag no overlay de
+  produção; o ArgoCD aplica a mudança no cluster ([ADR 0011](adr/0011-pipeline-devsecops.md) e
+  [ADR 0012](adr/0012-gitops-e-segredos.md)).
 
 ## 6. ADRs
 
@@ -159,7 +166,10 @@ mensagem de cada campo inválido. Erros internos retornam só `{"error": "Erro i
 | [0003](adr/0003-idempotencia-doacoes.md) | Idempotência das doações com `Idempotency-Key` |
 | [0004](adr/0004-gsi-dynamodb-e-deduplicacao.md) | Índice secundário no DynamoDB e deduplicação de voluntários |
 | [0005](adr/0005-sem-elasticache.md) | Não provisionar ElastiCache |
-| [0006](adr/0006-aws-academy-labrole.md) | AWS Academy com LabRole |
+| [0006](adr/0006-conta-aws-e-modo-academy.md) | Conta AWS própria com modo AWS Academy |
 | [0007](adr/0007-new-relic-como-apm.md) | New Relic como APM |
 | [0008](adr/0008-moto-como-emulador-local.md) | moto como emulador de SQS e DynamoDB no ambiente local |
 | [0009](adr/0009-kustomize-e-padroes-kubernetes.md) | Kustomize e padrões dos manifestos Kubernetes |
+| [0010](adr/0010-endpoint-publico-do-eks.md) | Endpoint público da API do EKS |
+| [0011](adr/0011-pipeline-devsecops.md) | Pipeline de CI/CD e DevSecOps |
+| [0012](adr/0012-gitops-e-segredos.md) | GitOps com ArgoCD e entrega dos segredos |

@@ -1,0 +1,3 @@
+# Copie para backend.hcl (fica fora do Git) com o bucket criado em terraform/bootstrap.
+bucket = "solidarytech-tfstate-123456789012"
+region = "us-east-1"

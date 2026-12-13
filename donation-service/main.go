@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -172,7 +173,7 @@ func openDB(ctx context.Context, cfg Config, log *slog.Logger) (*sql.DB, error) 
 			return db, nil
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			db.Close()
+			_ = db.Close()
 			return nil, fmt.Errorf("banco indisponível após %d tentativas: %w", attempt, err)
 		}
 		log.Warn("banco indisponível; nova tentativa", "attempt", attempt, "retry_in", delay.String(), "error", err)
@@ -198,8 +199,19 @@ func healthcheck() int {
 	if port == "" {
 		port = "8082"
 	}
-	client := http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://127.0.0.1:" + port + "/health/ready")
+	if _, err := strconv.Atoi(port); err != nil {
+		fmt.Fprintln(os.Stderr, "PORT inválida:", port)
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// o destino é sempre 127.0.0.1; só a porta vem do ambiente, já validada acima
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/health/ready", nil) // #nosec G704
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	resp, err := http.DefaultClient.Do(req) // #nosec G704
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
