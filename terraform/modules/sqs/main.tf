@@ -26,15 +26,22 @@ resource "aws_sqs_queue_redrive_allow_policy" "dlq" {
   })
 }
 
+locals {
+  queues = {
+    main = { url = aws_sqs_queue.this.id, arn = aws_sqs_queue.this.arn }
+    dlq  = { url = aws_sqs_queue.dlq.id, arn = aws_sqs_queue.dlq.arn }
+  }
+}
+
+# A API do SQS só aceita um recurso por statement, então cada fila tem a sua policy.
 data "aws_iam_policy_document" "tls_only" {
+  for_each = local.queues
+
   statement {
-    sid     = "DenyInsecureTransport"
-    effect  = "Deny"
-    actions = ["sqs:*"]
-    resources = [
-      aws_sqs_queue.this.arn,
-      aws_sqs_queue.dlq.arn,
-    ]
+    sid       = "DenyInsecureTransport"
+    effect    = "Deny"
+    actions   = ["sqs:*"]
+    resources = [each.value.arn]
 
     principals {
       type        = "*"
@@ -50,7 +57,7 @@ data "aws_iam_policy_document" "tls_only" {
 }
 
 resource "aws_sqs_queue_policy" "this" {
-  for_each  = { main = aws_sqs_queue.this.id, dlq = aws_sqs_queue.dlq.id }
-  queue_url = each.value
-  policy    = data.aws_iam_policy_document.tls_only.json
+  for_each  = local.queues
+  queue_url = each.value.url
+  policy    = data.aws_iam_policy_document.tls_only[each.key].json
 }
