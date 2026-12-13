@@ -12,3 +12,9 @@ variable "noncurrent_version_days" {
   type        = number
   default     = 90
 }
+
+variable "use_lab_role" {
+  description = "Conta AWS Academy (Learner Lab): cria o bucket pela CLI por causa da SCP."
+  type        = bool
+  default     = false
+}
