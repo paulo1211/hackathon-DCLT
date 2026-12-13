@@ -24,9 +24,11 @@ resource "aws_db_parameter_group" "this" {
   name_prefix = "${var.name}-"
   family      = "postgres${split(".", var.engine_version)[0]}"
 
+  # Parâmetro estático: sem o apply_method, todo plan mostraria diferença.
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
 
   parameter {
