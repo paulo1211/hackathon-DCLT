@@ -96,13 +96,13 @@ module "eks" {
 module "rds" {
   source = "../modules/rds"
 
-  name                       = local.prefix
-  vpc_id                     = module.networking.vpc_id
-  subnet_ids                 = module.networking.private_subnet_ids
-  allowed_security_group_ids = [module.eks.cluster_security_group_id]
-  instance_class             = var.rds_instance_class
-  multi_az                   = var.rds_multi_az
-  skip_final_snapshot        = var.ephemeral
+  name                    = local.prefix
+  vpc_id                  = module.networking.vpc_id
+  subnet_ids              = module.networking.private_subnet_ids
+  allowed_security_groups = { eks-cluster = module.eks.cluster_security_group_id }
+  instance_class          = var.rds_instance_class
+  multi_az                = var.rds_multi_az
+  skip_final_snapshot     = var.ephemeral
 }
 
 module "alb_controller" {
