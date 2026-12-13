@@ -307,9 +307,9 @@ def gitops_checks(r: Report) -> None:
     )
     r.check(
         "GitOps",
-        "migrações como hook PreSync",
+        "migrações como hook de Sync antes do Deployment",
         all(
-            "PreSync" in read(GITOPS / "apps" / s / "base" / "migration-job.yaml")
+            "argocd.argoproj.io/hook: Sync" in read(GITOPS / "apps" / s / "base" / "migration-job.yaml")
             for s in ["ngo-service", "donation-service"]
         ),
     )

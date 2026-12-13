@@ -13,7 +13,8 @@ O deploy deve vir do Git, sem `kubectl apply` manual, e nenhum segredo pode ser 
   `gitops/argocd/<ambiente>`. Ali estão as Applications `platform` e dos três serviços, todas no projeto
   `solidarytech`, que só aceita este repositório e os namespaces `solidarytech` e `argocd`.
 - Sync automático com `prune` e `selfHeal`. A `platform` (NetworkPolicies e Ingress) tem sync-wave
-  anterior à dos serviços, e as migrações rodam como hook PreSync de cada serviço.
+  anterior à dos serviços. Em cada serviço, ConfigMap, ServiceAccount e NetworkPolicy ficam na onda -2,
+  a migração roda como hook de Sync na onda -1 e o Deployment vem depois.
 - O Terraform cria o namespace `solidarytech` com Pod Security Admission `restricted`, os Secrets
   `<serviço>-db` e o ConfigMap `aws-resources` (região, URL da fila e nome da tabela). As senhas são
   geradas pelo Terraform, guardadas também no Secrets Manager e nunca passam pelo Git.

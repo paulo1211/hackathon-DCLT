@@ -6,8 +6,10 @@ metadata:
     app.kubernetes.io/name: donation-service
     app.kubernetes.io/component: migration
   annotations:
-    # no ArgoCD a migração roda antes de cada sync; o Job anterior é apagado antes de criar o novo
-    argocd.argoproj.io/hook: PreSync
+    # Hook de Sync na onda -1: roda depois de ConfigMap, ServiceAccount e NetworkPolicy (onda -2)
+    # e antes do Deployment. Num PreSync esses recursos ainda não existiriam no primeiro deploy.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
   backoffLimit: 4

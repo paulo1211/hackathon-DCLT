@@ -28,6 +28,10 @@ patches:
         to:
           - ipBlock:
               cidr: 169.254.170.23/32
+          # AWS Academy: sem Pod Identity, o SDK busca as credenciais da LabRole no IMDS do nó.
+          # Na conta própria o hop limit 1 do launch template impede o pod de alcançar o IMDS.
+          - ipBlock:
+              cidr: 169.254.169.254/32
         ports:
           - protocol: TCP
             port: 80
