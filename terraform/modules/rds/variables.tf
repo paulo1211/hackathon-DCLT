@@ -10,9 +10,9 @@ variable "subnet_ids" {
   type = list(string)
 }
 
-variable "allowed_security_group_ids" {
-  description = "Security groups que podem abrir conexão na porta do Postgres (os nós do EKS)."
-  type        = list(string)
+variable "allowed_security_groups" {
+  description = "Security groups que podem abrir conexão na porta do Postgres, por nome. As chaves são fixas para o for_each funcionar antes do apply."
+  type        = map(string)
 }
 
 variable "engine_version" {

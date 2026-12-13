@@ -155,7 +155,9 @@ resource "kubernetes_job_v1" "bootstrap" {
             limits   = { memory = "64Mi" }
           }
 
+          # Sem declarar, o provider envia runAsNonRoot=false no contêiner e o PSA restricted recusa o pod.
           security_context {
+            run_as_non_root            = true
             allow_privilege_escalation = false
             read_only_root_filesystem  = true
             capabilities {
