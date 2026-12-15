@@ -37,6 +37,8 @@ MODULES = [
 SERVICES = ["ngo-service", "donation-service", "volunteer-service"]
 REQUIRED_TAGS = {"Project": "SolidaryTech", "Environment": "Production", "CostCenter": "NGO-Core"}
 
+# As ferramentas rodam com a rede do host. Com muitas rotas na máquina (uma VPN, por exemplo) a rede
+# padrão do Podman rootless falha ao copiar as rotas para dentro do contêiner.
 TRIVY_IMAGE = "docker.io/aquasec/trivy:0.77.0"
 TFLINT_IMAGE = "ghcr.io/terraform-linters/tflint:v0.66.0"
 ACTIONLINT_IMAGE = "docker.io/rhysd/actionlint:1.7.12"
@@ -373,6 +375,8 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
         cli,
         "run",
         "--rm",
+        "--network",
+        "host",
         "-v",
         f"{TF}:/data:Z",
         "-v",
@@ -382,7 +386,7 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
         TFLINT_IMAGE,
     ]
     env = {"GITHUB_TOKEN": os.environ.get("GITHUB_TOKEN", "")}
-    run([cli, "run", "--rm", "-e", "GITHUB_TOKEN", *tflint[3:], "--init"], env=env, timeout=600)
+    run([cli, "run", "--rm", "--network", "host", "-e", "GITHUB_TOKEN", *tflint[3:], "--init"], env=env, timeout=600)
     lint = run([*tflint, "--recursive", "--format", "compact"], timeout=600)
     r.check("Terraform", "TFLint (regras recommended e AWS)", lint.returncode == 0, output(lint).strip()[-300:])
 
@@ -390,6 +394,8 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
         cli,
         "run",
         "--rm",
+        "--network",
+        "host",
         "-v",
         f"{ROOT}:/src:Z",
         "-v",
@@ -452,6 +458,8 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
             cli,
             "run",
             "--rm",
+            "--network",
+            "host",
             "-v",
             f"{rendered}:/src:Z",
             "-v",
@@ -476,7 +484,20 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
 
     r.header("Pipelines e DevSecOps")
     al = run(
-        [cli, "run", "--rm", "-v", f"{ROOT}:/repo:Z", "-w", "/repo", ACTIONLINT_IMAGE, "-no-color", "-oneline"],
+        [
+            cli,
+            "run",
+            "--rm",
+            "--network",
+            "host",
+            "-v",
+            f"{ROOT}:/repo:Z",
+            "-w",
+            "/repo",
+            ACTIONLINT_IMAGE,
+            "-no-color",
+            "-oneline",
+        ],
         timeout=300,
     )
     r.check("CI/CD", "actionlint nos workflows", al.returncode == 0, output(al).strip()[:300])
@@ -485,6 +506,8 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
             cli,
             "run",
             "--rm",
+            "--network",
+            "host",
             "-v",
             f"{ROOT}:/repo:Z",
             GITLEAKS_IMAGE,
@@ -509,6 +532,8 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
             cli,
             "run",
             "--rm",
+            "--network",
+            "host",
             "-v",
             f"{ROOT / 'donation-service'}:/app:Z",
             "-w",
@@ -567,6 +592,8 @@ def tool_checks(r: Report, cli: str, work: Path) -> None:
             cli,
             "run",
             "--rm",
+            "--network",
+            "host",
             "-v",
             f"{planted}:/scan:Z",
             GITLEAKS_IMAGE,
@@ -602,6 +629,8 @@ resource "aws_security_group_rule" "ssh" {
             cli,
             "run",
             "--rm",
+            "--network",
+            "host",
             "-v",
             f"{planted}:/src:Z",
             "-v",
@@ -671,7 +700,12 @@ def aws_checks(r: Report) -> None:
     d = TF / "envs" / env
     r.header(f"AWS ({env})")
     ident = run(["aws", "sts", "get-caller-identity", "--output", "json"], timeout=60)
-    if not r.check("AWS", "credenciais válidas", ident.returncode == 0, output(ident).strip()[-200:]):
+    detail = output(ident).strip()[-200:]
+    if ident.returncode == 0:
+        # Só o tipo de identidade e a role: o nome da sessão pode trazer o e-mail de quem rodou.
+        kind = json.loads(ident.stdout)["Arn"].split(":", 5)[5].split("/")
+        detail = "/".join(kind[:2]) if kind[0] == "assumed-role" else kind[0]
+    if not r.check("AWS", "credenciais válidas", ident.returncode == 0, detail):
         return
     account = json.loads(ident.stdout)["Account"]
     tfvars = read(d / "terraform.tfvars")

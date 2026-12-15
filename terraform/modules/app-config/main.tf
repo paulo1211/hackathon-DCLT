@@ -116,8 +116,9 @@ resource "kubernetes_job_v1" "bootstrap" {
   }
 
   spec {
-    backoff_limit              = 6
-    ttl_seconds_after_finished = 3600
+    # Sem ttl_seconds_after_finished: se o Kubernetes apagasse o Job concluído, todo plan pediria
+    # para recriá-lo.
+    backoff_limit = 6
 
     template {
       metadata {}
