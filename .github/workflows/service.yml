@@ -145,7 +145,7 @@ jobs:
           uvx --from 'bandit==1.9.4' bandit -r ${{ inputs.service }} -x ${{ inputs.service }}/tests,${{ inputs.service }}/.venv -ll
 
       - if: always() && hashFiles('sast.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: sast.sarif
           category: sast-${{ inputs.service }}
@@ -166,7 +166,7 @@ jobs:
           docker run --rm -v "$PWD:/src" "$TRIVY_IMAGE" fs --quiet --scanners vuln \
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 /src/${{ inputs.service }}
       - if: always() && hashFiles('sca.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: sca.sarif
           category: sca-${{ inputs.service }}
@@ -214,7 +214,7 @@ jobs:
             --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
 
       - if: always() && hashFiles('image.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: image.sarif
           category: image-${{ inputs.service }}
