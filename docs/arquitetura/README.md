@@ -173,3 +173,4 @@ mensagem de cada campo inválido. Erros internos retornam só `{"error": "Erro i
 | [0010](adr/0010-endpoint-publico-do-eks.md) | Endpoint público da API do EKS |
 | [0011](adr/0011-pipeline-devsecops.md) | Pipeline de CI/CD e DevSecOps |
 | [0012](adr/0012-gitops-e-segredos.md) | GitOps com ArgoCD e entrega dos segredos |
+| [0013](adr/0013-observabilidade-e-resposta-a-incidentes.md) | Observabilidade e resposta automática a incidentes |

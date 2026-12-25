@@ -24,6 +24,7 @@ nele foram:
 - health checks separados em `/health/live` e `/health/ready`, graceful shutdown e logs em JSON.
 
 Os contratos de API estão descritos na [documentação de arquitetura](docs/arquitetura/README.md#4-contratos-de-api).
+Traces, métricas, logs, alertas e o self-healing estão em [docs/observabilidade.md](docs/observabilidade.md).
 
 ## Estrutura
 
@@ -36,7 +37,8 @@ Os contratos de API estão descritos na [documentação de arquitetura](docs/arq
 ├── local/                dependências do ambiente local (PostgreSQL, emulador AWS, cluster kind)
 ├── gitops/
 │   ├── apps/             manifestos Kubernetes (Kustomize), um diretório por app
-│   └── argocd/           Applications do ArgoCD por ambiente (app-of-apps)
+│   ├── argocd/           Applications do ArgoCD por ambiente (app-of-apps)
+│   └── observability/    values dos charts, alertas, dashboard e self-healing
 ├── terraform/
 │   ├── bootstrap/        bucket do state
 │   ├── modules/          rede, EKS, RDS, SQS, DynamoDB, ECR, orçamento, ArgoCD...
@@ -46,6 +48,7 @@ Os contratos de API estão descritos na [documentação de arquitetura](docs/arq
 ├── scripts/              smoke test, kind, operação na AWS e verificação dos requisitos
 └── docs/
     ├── arquitetura/      diagramas e ADRs
+    ├── runbooks/         um runbook por alerta
     └── evidencias/       resultados da verificação
 ```
 
@@ -63,6 +66,9 @@ make compose-up     # docker compose up -d --build (ou podman compose)
 make smoke          # cria ONG, doação e voluntário e confere as respostas
 make compose-down
 ```
+
+`make compose-obs-up` sobe o mesmo ambiente com telemetria ligada e o Grafana em
+http://localhost:3000 (traces, métricas e logs; detalhes em [docs/observabilidade.md](docs/observabilidade.md)).
 
 Outros atalhos: `make compose-ps`, `make compose-logs S=donation-service` e `make sqs`, que mostra os
 eventos que chegaram na fila. O roteiro completo de validação manual está em
@@ -85,6 +91,8 @@ curl -s localhost:8083/volunteers/1
 make kind-up        # gera as imagens, cria o cluster e aplica gitops/apps/*/overlays/local
 kubectl -n solidarytech get pods,hpa
 make kind-forward    # em outro terminal: serviços em localhost:8081-8083
+make kind-obs        # opcional: Prometheus, Grafana, Loki, Tempo, coletor e self-healing
+make kind-grafana    # Grafana em localhost:3000 (admin/admin)
 make kind-down
 ```
 
@@ -128,6 +136,7 @@ make verify-fase1   # Fase 1: testes, varredura de dependências e testes ponta 
 make verify-fase2   # Fase 2: imagens, Trivy, compose e deploy num cluster kind
 make verify-fase3   # Fase 3: Terraform, pipelines, GitOps e bloqueios de segurança, sem usar a AWS
 make verify-fase3-aws  # Fase 3 com o ambiente no ar: drift, tags, ArgoCD e fluxo pelo ALB
+make verify-fase4   # Fase 4: trace, logs, métricas, alerta com o banco fora e self-healing no kind
 make verify         # todas as fases entregues até agora
 ```
 
@@ -163,8 +172,8 @@ No volunteer-service o DynamoDB é simulado com o [moto](https://github.com/getm
 |---|---|---|
 | 1 | Cultura DevOps, cloud e arquitetura | concluída |
 | 2 | Containers e Kubernetes | concluída |
-| 3 | Terraform, CI/CD, DevSecOps e GitOps | em andamento: código pronto, falta aplicar na AWS |
-| 4 | Observabilidade e APM | pendente |
+| 3 | Terraform, CI/CD, DevSecOps e GitOps | concluída |
+| 4 | Observabilidade e APM | em andamento: código pronto, falta concluir a validação no kind, o New Relic e o teste na AWS |
 | 5 | SRE, FinOps, ITSM/AIOps e Disaster Recovery | pendente |
 
 O código base dos serviços veio de [dougls/hackathon-DCLT](https://github.com/dougls/hackathon-DCLT).
