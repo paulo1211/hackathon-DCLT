@@ -8,3 +8,4 @@ resources:
   - namespace.yaml
   - networkpolicy.yaml
   - ingress.yaml
+  - self-healing-rbac.yaml

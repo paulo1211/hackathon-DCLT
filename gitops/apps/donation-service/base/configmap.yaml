@@ -7,3 +7,6 @@ metadata:
 data:
   PORT: "8082"
   LOG_LEVEL: "info"
+  # telemetria para o coletor OpenTelemetry (gitops/observability)
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
