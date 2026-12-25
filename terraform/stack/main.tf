@@ -44,6 +44,14 @@ data "aws_iam_policy_document" "donation" {
   }
 }
 
+# leitura das métricas do CloudWatch (SQS, RDS, DynamoDB) para o Prometheus
+data "aws_iam_policy_document" "cloudwatch_exporter" {
+  statement {
+    actions   = ["cloudwatch:GetMetricData", "cloudwatch:GetMetricStatistics", "cloudwatch:ListMetrics", "tag:GetResources"]
+    resources = ["*"]
+  }
+}
+
 data "aws_iam_policy_document" "volunteer" {
   statement {
     actions = [
@@ -84,6 +92,11 @@ module "eks" {
       namespace       = "solidarytech"
       service_account = "volunteer-service"
       policy_json     = data.aws_iam_policy_document.volunteer.json
+    }
+    cloudwatch-exporter = {
+      namespace       = "observability"
+      service_account = "cloudwatch-exporter"
+      policy_json     = data.aws_iam_policy_document.cloudwatch_exporter.json
     }
     alb-controller = {
       namespace       = "kube-system"
@@ -138,6 +151,15 @@ module "app_config" {
   depends_on = [module.eks]
 }
 
+module "observability" {
+  source = "../modules/observability"
+
+  alert_webhook_url    = var.alert_webhook_url
+  newrelic_license_key = var.newrelic_license_key
+
+  depends_on = [module.eks]
+}
+
 module "argocd" {
   source = "../modules/argocd"
 
@@ -146,7 +168,7 @@ module "argocd" {
   apps_path       = "gitops/argocd/${var.environment}"
 
   # o controller do ALB precisa estar no ar antes de o Ingress ser sincronizado
-  depends_on = [module.alb_controller, module.app_config]
+  depends_on = [module.alb_controller, module.app_config, module.observability]
 }
 
 module "github_oidc" {

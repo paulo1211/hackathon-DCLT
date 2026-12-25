@@ -123,3 +123,17 @@ variable "gitops_revision" {
   type    = string
   default = "main"
 }
+
+variable "alert_webhook_url" {
+  description = "Webhook do canal de alertas. Passe por TF_VAR_alert_webhook_url, nunca no tfvars versionado."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "newrelic_license_key" {
+  description = "License key do New Relic. Passe por TF_VAR_newrelic_license_key."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

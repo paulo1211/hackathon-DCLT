@@ -60,6 +60,17 @@ resource "helm_release" "apps" {
         clusterResourceWhitelist   = []
         namespaceResourceBlacklist = [{ group = "", kind = "ResourceQuota" }]
       }
+      # charts de terceiros (Prometheus, Loki, Tempo, coletor) precisam de CRDs e ClusterRoles
+      observability = {
+        namespace   = "argocd"
+        description = "Stack de observabilidade"
+        sourceRepos = concat([var.repo_url], var.observability_chart_repos)
+        destinations = [
+          { server = "https://kubernetes.default.svc", namespace = "observability" },
+          { server = "https://kubernetes.default.svc", namespace = "kube-system" },
+        ]
+        clusterResourceWhitelist = [{ group = "*", kind = "*" }]
+      }
     }
     applications = {
       root = {

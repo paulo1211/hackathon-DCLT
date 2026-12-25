@@ -24,4 +24,7 @@ module "stack" {
   budget_emails      = var.use_lab_role ? [] : var.budget_emails
 
   gitops_repo_url = "https://github.com/${var.github_repository}.git"
+
+  alert_webhook_url    = var.alert_webhook_url
+  newrelic_license_key = var.newrelic_license_key
 }
