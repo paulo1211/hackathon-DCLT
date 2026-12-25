@@ -70,13 +70,13 @@ def _read(path):
 
 
 def k8s(method, path, body=None, content_type="application/json"):
-    token = _read(f"{SA_DIR}/token")  # o kubelet rotaciona o token
+    bearer = _read(f"{SA_DIR}/token")  # o kubelet rotaciona o token
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(  # noqa: S310 (URL fixa https da API do Kubernetes ou do webhook validado)
         API + path,
         data=data,
         method=method,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": content_type, "Accept": "application/json"},
+        headers={"Authorization": f"Bearer {bearer}", "Content-Type": content_type, "Accept": "application/json"},
     )
     ctx = ssl.create_default_context(cafile=f"{SA_DIR}/ca.crt")
     with urllib.request.urlopen(req, context=ctx, timeout=10) as resp:  # noqa: S310  # nosec B310
@@ -192,9 +192,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/alert":
             self._reply(404, {"error": "not found"})
             return
-        token = _read(TOKEN_FILE)
+        expected = _read(TOKEN_FILE)
         auth = self.headers.get("Authorization", "")
-        if not token or not hmac.compare_digest(auth.encode(), f"Bearer {token}".encode()):
+        if not expected or not hmac.compare_digest(auth.encode(), f"Bearer {expected}".encode()):
             _info("requisição recusada: token ausente ou inválido")
             self._reply(401, {"error": "unauthorized"})
             return
