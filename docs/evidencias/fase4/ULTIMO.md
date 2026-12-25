@@ -1,7 +1,7 @@
 # Verificação - Fase 4: observabilidade, APM e resposta a incidentes
 
-- **Executado em:** 25/12/2026 19:23:23 (203s)
-- **Commit:** `0e7ae6c + alterações não commitadas`
+- **Executado em:** 25/12/2026 20:22:38 (224s)
+- **Commit:** `a076dfe + alterações não commitadas`
 - **Resultado:** 53/53 aprovados, 0 falhas, 0 avisos
 
 | Resultado | Área | Verificação | Detalhe |
@@ -47,18 +47,18 @@
 pod/loki-0 condition met
 pod/otel-collector-786bb84c95-7x6gl condition met
 pod/prometheus-kps-prometheus-0 condition met
-pod/self-healing-848b947fff-prn8z condition met
+pod/self-healing-7bd7d76874-69n7w condition met
 pod/tempo-0 condition met |
 | ok | Fluxo | [Ponta a ponta no kind] ONG cadastrada no cluster | HTTP 201 |
 | ok | Fluxo | [Ponta a ponta no kind] doação criada no cluster | HTTP 201 |
 | ok | Traces | [Ponta a ponta no kind] doação vira um único trace: HTTP, PostgreSQL e publicação no SQS | POST /donations, SQS.SendMessage, send DonationCreated, sql.conn.begin_tx, sql.conn.exec, sql.conn.query, sql.tx.commit |
-| ok | Logs | [Ponta a ponta no kind] log da doação no Loki com o mesmo trace_id | evento publicado |
+| ok | Logs | [Ponta a ponta no kind] log da doação no Loki com o mesmo trace_id | request |
 | ok | Métricas | [Ponta a ponta no kind] http_server_request_duration_seconds_count no Prometheus |  |
 | ok | Métricas | [Ponta a ponta no kind] donations_created_total no Prometheus |  |
 | ok | Métricas | [Ponta a ponta no kind] outbox_pending no Prometheus |  |
 | ok | Métricas | [Ponta a ponta no kind] ngos_created_total no Prometheus |  |
 | ok | Alertas | [Ponta a ponta no kind] regras da SolidaryTech carregadas no Prometheus | solidarytech.eventos, solidarytech.servicos |
-| ok | Incidente | [Ponta a ponta no kind] banco fora dispara alerta no Alertmanager em menos de 5 minutos | 171s |
+| ok | Incidente | [Ponta a ponta no kind] banco fora dispara alerta no Alertmanager em menos de 5 minutos | 181s |
 | ok | Incidente | [Ponta a ponta no kind] alerta traz o link do runbook |  |
 | ok | Incidente | [Ponta a ponta no kind] serviços voltam sozinhos quando o banco volta |  |
 | ok | Self-healing | [Ponta a ponta no kind] recusa chamada sem token | HTTP 401 |
@@ -71,15 +71,15 @@ pod/tempo-0 condition met |
 
 ```text
 NAME                                                      READY   STATUS    RESTARTS   AGE
-alertmanager-kps-alertmanager-0                           2/2     Running   0          8m42s
-grafana-56cbfd66f-swhzp                                   3/3     Running   0          8m56s
-kps-operator-8648fc5875-c7ddx                             1/1     Running   0          8m56s
-kube-prometheus-stack-kube-state-metrics-8fb7f7f4-rwdnl   1/1     Running   0          8m56s
-loki-0                                                    2/2     Running   0          7m52s
-otel-collector-786bb84c95-7x6gl                           1/1     Running   0          6m11s
-prometheus-kps-prometheus-0                               2/2     Running   0          8m42s
-self-healing-848b947fff-prn8z                             1/1     Running   0          81s
-tempo-0                                                   1/1     Running   0          7m4s
+alertmanager-kps-alertmanager-0                           2/2     Running   0          67m
+grafana-56cbfd66f-swhzp                                   3/3     Running   0          68m
+kps-operator-8648fc5875-c7ddx                             1/1     Running   0          68m
+kube-prometheus-stack-kube-state-metrics-8fb7f7f4-rwdnl   1/1     Running   0          68m
+loki-0                                                    2/2     Running   0          67m
+otel-collector-786bb84c95-7x6gl                           1/1     Running   0          65m
+prometheus-kps-prometheus-0                               2/2     Running   0          67m
+self-healing-7bd7d76874-69n7w                             1/1     Running   0          56m
+tempo-0                                                   1/1     Running   0          66m
 ```
 
 </details>
@@ -121,10 +121,10 @@ sql.tx.commit
 <details><summary>Log do self-healing</summary>
 
 ```text
-{"time": "2026-12-25 22:22:10,123", "level": "INFO", "service": "self-healing", "message": "iniciado", "namespace": "solidarytech", "allowlist": ["donation-service", "ngo-service", "volunteer-service"], "cooldown": 900}
-{"time": "2026-12-25 22:22:10,996", "level": "INFO", "service": "self-healing", "message": "requisição recusada: token ausente ou inválido"}
-{"time": "2026-12-25 22:22:11,001", "level": "INFO", "service": "self-healing", "message": "rollout restart", "deployment": "volunteer-service", "namespace": "solidarytech", "alert": "SolidaryTechAltaTaxaDeErros"}
-{"time": "2026-12-25 22:22:21,035", "level": "INFO", "service": "self-healing", "message": "rollout concluído", "deployment": "volunteer-service", "seconds": 10}
+{"time": "2026-12-25 22:26:36,304", "level": "INFO", "service": "self-healing", "message": "iniciado", "namespace": "solidarytech", "allowlist": ["donation-service", "ngo-service", "volunteer-service"], "cooldown": 900}
+{"time": "2026-12-25 22:26:36,846", "level": "INFO", "service": "self-healing", "message": "requisição recusada: token ausente ou inválido"}
+{"time": "2026-12-25 22:26:36,848", "level": "INFO", "service": "self-healing", "message": "rollout restart", "deployment": "volunteer-service", "namespace": "solidarytech", "alert": "SolidaryTechAltaTaxaDeErros"}
+{"time": "2026-12-25 22:26:46,882", "level": "INFO", "service": "self-healing", "message": "rollout concluído", "deployment": "volunteer-service", "seconds": 10}
 ```
 
 </details>
