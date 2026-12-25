@@ -270,8 +270,11 @@ def end_to_end(r: Report) -> None:
         port_forward("solidarytech", "svc/donation-service", 80) as don,
     ):
         resp = http(
-            "POST", f"{ngo}/ngos", {"name": "ONG Verificação", "email": f"{key}@example.org", "description": "fase 4"}
+            "POST",
+            f"{ngo}/ngos",
+            {"name": "ONG Verificação", "email": f"{key}@example.org", "cause": "Educação", "city": "São Paulo"},
         )
+        r.check("Fluxo", "ONG cadastrada no cluster", resp.status == 201, f"HTTP {resp.status}")
         ngo_id = resp.json.get("id") if resp.status == 201 else None
         resp = http(
             "POST",
