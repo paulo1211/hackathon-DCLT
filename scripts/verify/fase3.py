@@ -291,7 +291,9 @@ def gitops_checks(r: Report) -> None:
     except RuntimeError as exc:
         r.check("GitOps", "app-of-apps do ambiente primary", False, str(exc)[:200])
         return
-    names = {a["metadata"]["name"] for a in apps if a["kind"] == "Application"}
+    # a stack de observabilidade (Fase 4) fica num projeto próprio e é verificada na fase4.py
+    apps = [a for a in apps if a["kind"] == "Application" and a["spec"]["project"] != "observability"]
+    names = {a["metadata"]["name"] for a in apps}
     r.check(
         "GitOps",
         "Applications: platform e os três serviços",

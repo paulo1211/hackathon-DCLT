@@ -1,0 +1,29 @@
+# Alertas das dependências gerenciadas, com métricas do CloudWatch (só existem na AWS).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: solidarytech-aws
+spec:
+  groups:
+    - name: solidarytech.aws
+      rules:
+        - alert: SolidaryTechDLQComMensagens
+          expr: max by (queue_name) (aws_sqs_approximate_number_of_messages_visible_maximum{queue_name=~".*-dlq"}) > 0
+          for: 5m
+          labels:
+            severity: warning
+            service: donation-service
+          annotations:
+            summary: "{{ $value }} mensagem(ns) na DLQ {{ $labels.queue_name }}"
+            description: "Algum consumidor desistiu de processar eventos de doação."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/dlq-com-mensagens.md
+
+        - alert: SolidaryTechRDSConexoesAltas
+          expr: max by (dbinstance_identifier) (aws_rds_database_connections_maximum) > 70
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "RDS {{ $labels.dbinstance_identifier }} com {{ $value }} conexões"
+            description: "Perto do limite de conexões do db.t4g.micro; pools ou réplicas demais."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/rds-conexoes-altas.md

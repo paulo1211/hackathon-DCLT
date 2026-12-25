@@ -42,6 +42,9 @@ class NgoRepository:
                         self._maxconn,
                         dsn=self._dsn,
                         connect_timeout=self._connect_timeout,
+                        # na conexão, e não em cada cursor(): um cursor_factory passado no cursor()
+                        # escapa da instrumentação do OpenTelemetry e a consulta some do trace
+                        cursor_factory=RealDictCursor,
                     )
                     log.info("pool de conexões com o PostgreSQL inicializado")
         return self._pool
@@ -70,7 +73,7 @@ class NgoRepository:
 
     def create(self, ngo: dict) -> dict:
         try:
-            with self._connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+            with self._connection() as conn, conn.cursor() as cur:
                 cur.execute(
                     _INSERT,
                     (ngo["name"], ngo["email"], ngo["cause"], ngo["city"]),
@@ -80,7 +83,7 @@ class NgoRepository:
             raise DuplicateEmailError(ngo["email"]) from exc
 
     def list(self, limit: int, offset: int) -> list[dict]:
-        with self._connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             cur.execute(
                 _LIST,
                 (limit, offset),
@@ -88,7 +91,7 @@ class NgoRepository:
             return [dict(row) for row in cur.fetchall()]
 
     def get(self, ngo_id: int) -> dict | None:
-        with self._connection() as conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             cur.execute(_GET, (ngo_id,))
             row = cur.fetchone()
             return dict(row) if row else None

@@ -41,3 +41,8 @@ output "github_role_arns" {
 output "kubeconfig_command" {
   value = "aws eks update-kubeconfig --region ${local.region} --name ${module.eks.cluster_name} --alias ${module.eks.cluster_name}"
 }
+
+output "grafana_admin_password" {
+  value     = module.observability.grafana_admin_password
+  sensitive = true
+}

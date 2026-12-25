@@ -1,5 +1,9 @@
 # Ambiente local completo: PostgreSQL, emulador de SQS/DynamoDB (moto) e os três serviços.
 # Uso: docker compose up -d --build   (ou podman compose)
+#
+# Observabilidade (perfil obs): grafana/otel-lgtm junta coletor OpenTelemetry, Prometheus, Tempo,
+# Loki e Grafana num contêiner só. Os serviços só exportam quando OTEL_ENDPOINT está definida:
+#   OTEL_ENDPOINT=http://lgtm:4318 docker compose --profile obs up -d --build
 
 x-aws-local: &aws-local
   AWS_REGION: us-east-1
@@ -7,6 +11,13 @@ x-aws-local: &aws-local
   AWS_ACCESS_KEY_ID: test
   AWS_SECRET_ACCESS_KEY: test
   AWS_ENDPOINT_URL: http://moto:5000
+
+x-otel: &otel
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_ENDPOINT:-}
+  OTEL_METRIC_EXPORT_INTERVAL: "10000"
+  OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=local
+  # instrumentações Python emitem as métricas HTTP estáveis (http.server.request.duration), como o Go
+  OTEL_SEMCONV_STABILITY_OPT_IN: http
 
 x-hardening: &hardening
   read_only: true
@@ -62,6 +73,7 @@ services:
     image: localhost/solidarytech/ngo-service:dev
     <<: *hardening
     environment:
+      <<: *otel
       DATABASE_URL: postgres://ngo:ngo@postgres:5432/ngo_db
     ports: ["8081:8081"]
     healthcheck:
@@ -87,7 +99,7 @@ services:
     image: localhost/solidarytech/donation-service:dev
     <<: *hardening
     environment:
-      <<: *aws-local
+      <<: [*aws-local, *otel]
       DATABASE_URL: postgres://donation:donation@postgres:5432/donation_db?sslmode=disable
       AWS_SQS_URL: http://moto:5000/123456789012/solidary-donations
     ports: ["8082:8082"]
@@ -106,7 +118,7 @@ services:
     image: localhost/solidarytech/volunteer-service:dev
     <<: *hardening
     environment:
-      <<: *aws-local
+      <<: [*aws-local, *otel]
       AWS_DYNAMODB_TABLE: SolidaryTechVolunteers
     ports: ["8083:8083"]
     healthcheck:
@@ -117,6 +129,16 @@ services:
     depends_on:
       aws-init:
         condition: service_completed_successfully
+
+  lgtm:
+    image: docker.io/grafana/otel-lgtm:0.43.0
+    profiles: [obs]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    ports:
+      - "3000:3000"   # Grafana
+      - "4318:4318"   # OTLP HTTP
 
 volumes:
   pgdata:

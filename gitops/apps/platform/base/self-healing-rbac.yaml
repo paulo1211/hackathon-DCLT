@@ -1,0 +1,27 @@
+# Permissão mínima do self-healing (namespace observability): só lê e faz patch (rollout restart)
+# nos três Deployments da SolidaryTech. Para incluir outro, ele precisa estar aqui e em
+# ALLOWED_DEPLOYMENTS (gitops/observability/config/base/self-healing/deployment.yaml).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: self-healing-rollout-restart
+  namespace: solidarytech
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["ngo-service", "donation-service", "volunteer-service"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: self-healing-rollout-restart
+  namespace: solidarytech
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: self-healing-rollout-restart
+subjects:
+  - kind: ServiceAccount
+    name: self-healing
+    namespace: observability

@@ -50,9 +50,10 @@ variable "kubernetes_version" {
   default = "1.34"
 }
 
+# t3.large: a stack de observabilidade (Prometheus, Loki, Tempo, Grafana) não cabe em t3.medium
 variable "node_instance_types" {
   type    = list(string)
-  default = ["t3.medium"]
+  default = ["t3.large"]
 }
 
 variable "node_capacity_type" {
@@ -103,4 +104,18 @@ variable "dr_region" {
   description = "Região que recebe as imagens do ECR por replicação. Vazio desliga."
   type        = string
   default     = "us-west-2"
+}
+
+variable "alert_webhook_url" {
+  description = "Webhook do canal de alertas. Passe por TF_VAR_alert_webhook_url."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "newrelic_license_key" {
+  description = "License key do New Relic. Passe por TF_VAR_newrelic_license_key."
+  type        = string
+  default     = ""
+  sensitive   = true
 }

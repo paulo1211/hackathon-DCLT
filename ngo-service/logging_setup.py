@@ -2,6 +2,7 @@ import logging
 import sys
 
 from pythonjsonlogger.json import JsonFormatter
+from telemetry import TraceContextFilter
 
 SERVICE_NAME = "ngo-service"
 
@@ -22,6 +23,7 @@ def setup_logging(level: str = "INFO") -> None:
         )
     )
     handler.addFilter(_ServiceFilter())
+    handler.addFilter(TraceContextFilter())
 
     root = logging.getLogger()
     root.handlers = [handler]

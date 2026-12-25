@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 // Store é uma interface para os testes dos handlers e do worker rodarem sem banco.
@@ -31,6 +34,8 @@ type OutboxEvent struct {
 	EventType  string
 	Payload    []byte
 	Attempts   int
+	// traceparent e tracestate da requisição que criou a doação
+	TraceContext propagation.MapCarrier
 }
 
 type PostgresStore struct {
@@ -78,9 +83,19 @@ func (s *PostgresStore) CreateDonation(ctx context.Context, in DonationInput, st
 	if err != nil {
 		return Donation{}, false, fmt.Errorf("serializar evento: %w", err)
 	}
+	// guarda o contexto do trace para a publicação, que acontece depois no worker, continuar o
+	// mesmo trace da requisição
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	var traceCtx []byte
+	if len(carrier) > 0 {
+		if traceCtx, err = json.Marshal(carrier); err != nil {
+			return Donation{}, false, fmt.Errorf("serializar contexto do trace: %w", err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO donation_outbox (donation_id, event_type, payload) VALUES ($1, $2, $3)`,
-		d.ID, EventDonationCreated, payload,
+		`INSERT INTO donation_outbox (donation_id, event_type, payload, trace_context) VALUES ($1, $2, $3, $4)`,
+		d.ID, EventDonationCreated, payload, traceCtx,
 	); err != nil {
 		return Donation{}, false, fmt.Errorf("inserir evento no outbox: %w", err)
 	}
@@ -144,7 +159,7 @@ func (s *PostgresStore) ClaimOutbox(ctx context.Context, limit int, leaseFor tim
 			LIMIT $1
 			FOR UPDATE SKIP LOCKED
 		)
-		RETURNING id, donation_id, event_type, payload, attempts`,
+		RETURNING id, donation_id, event_type, payload, attempts, trace_context`,
 		limit, leaseFor.Seconds(),
 	)
 	if err != nil {
@@ -155,8 +170,13 @@ func (s *PostgresStore) ClaimOutbox(ctx context.Context, limit int, leaseFor tim
 	var events []OutboxEvent
 	for rows.Next() {
 		var e OutboxEvent
-		if err := rows.Scan(&e.ID, &e.DonationID, &e.EventType, &e.Payload, &e.Attempts); err != nil {
+		var traceCtx []byte
+		if err := rows.Scan(&e.ID, &e.DonationID, &e.EventType, &e.Payload, &e.Attempts, &traceCtx); err != nil {
 			return nil, fmt.Errorf("ler evento do outbox: %w", err)
+		}
+		if len(traceCtx) > 0 {
+			// contexto ilegível só perde a ligação com o trace; o evento segue normalmente
+			_ = json.Unmarshal(traceCtx, &e.TraceContext)
 		}
 		events = append(events, e)
 	}
@@ -178,6 +198,12 @@ func (s *PostgresStore) MarkFailed(ctx context.Context, id int64, errMsg string,
 		    locked_until = NULL
 		WHERE id = $1`, id, truncate(errMsg, 1000), retryAfter.Seconds())
 	return err
+}
+
+func (s *PostgresStore) PendingOutbox(ctx context.Context) (int64, error) {
+	var n int64
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM donation_outbox WHERE published_at IS NULL`).Scan(&n)
+	return n, err
 }
 
 func truncate(s string, n int) string {

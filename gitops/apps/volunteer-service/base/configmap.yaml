@@ -5,6 +5,11 @@ metadata:
 data:
   PORT: "8083"
   LOG_LEVEL: "info"
+  # telemetria para o coletor OpenTelemetry (gitops/observability)
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_METRIC_EXPORT_INTERVAL: "15000"
+  # métricas HTTP estáveis (http.server.request.duration), as mesmas do donation-service
+  OTEL_SEMCONV_STABILITY_OPT_IN: "http"
   AWS_REGION: "us-east-1"
   AWS_DYNAMODB_TABLE: "SolidaryTechVolunteers"
   AWS_DYNAMODB_NGO_INDEX: "ngo_id-index"

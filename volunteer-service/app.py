@@ -9,7 +9,9 @@ from dotenv import load_dotenv
 from flask import Flask, g, jsonify, request
 from flask.json.provider import DefaultJSONProvider
 from logging_setup import SERVICE_NAME, setup_logging
+from opentelemetry import metrics
 from repository import DuplicateVolunteerError, InvalidPageTokenError, VolunteerRepository
+from telemetry import setup_telemetry
 from validation import parse_limit, validate_volunteer
 from werkzeug.exceptions import HTTPException
 
@@ -38,6 +40,10 @@ def create_app(repository=None, config: Config | None = None) -> Flask:
     app = _Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
     app.extensions["repository"] = repository
+    setup_telemetry(SERVICE_NAME, app)
+    created_counter = metrics.get_meter(SERVICE_NAME).create_counter(
+        "volunteers.registered", unit="{volunteer}", description="Voluntários inscritos"
+    )
 
     @app.before_request
     def _start_timer():
@@ -86,6 +92,7 @@ def create_app(repository=None, config: Config | None = None) -> Flask:
             item = repository.register(volunteer)
         except DuplicateVolunteerError:
             return jsonify({"error": "Voluntário já inscrito nesta ONG"}), 409
+        created_counter.add(1)
         log.info("voluntário inscrito", extra={"volunteer_id": item["volunteer_id"], "ngo_id": item["ngo_id"]})
         return jsonify(item), 201
 

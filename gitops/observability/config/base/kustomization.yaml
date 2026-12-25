@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: observability
+resources:
+  - prometheusrule.yaml
+  - self-healing/serviceaccount.yaml
+  - self-healing/deployment.yaml
+configMapGenerator:
+  - name: self-healing
+    files:
+      - self-healing/runbook.py
+  # cada ConfigMap com o label grafana_dashboard vira um dashboard no Grafana
+  - name: dashboard-solidarytech
+    files:
+      - dashboards/solidarytech-visao-geral.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+      annotations:
+        grafana_folder: SolidaryTech
+generatorOptions:
+  disableNameSuffixHash: true

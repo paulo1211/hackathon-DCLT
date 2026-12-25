@@ -6,6 +6,12 @@ import (
 	"math"
 	"strconv"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
 type Publisher interface {
@@ -25,6 +31,8 @@ type OutboxWorker struct {
 	publishTTL time.Duration
 	baseDelay  time.Duration
 	maxDelay   time.Duration
+
+	metrics businessMetrics
 }
 
 func NewOutboxWorker(store OutboxStore, pub Publisher, log *slog.Logger, interval time.Duration, batchSize int) *OutboxWorker {
@@ -38,6 +46,7 @@ func NewOutboxWorker(store OutboxStore, pub Publisher, log *slog.Logger, interva
 		publishTTL: 5 * time.Second,
 		baseDelay:  time.Second,
 		maxDelay:   5 * time.Minute,
+		metrics:    newBusinessMetrics(),
 	}
 }
 
@@ -67,28 +76,58 @@ func (w *OutboxWorker) ProcessBatch(ctx context.Context) int {
 		return 0
 	}
 	for _, e := range events {
-		pubCtx, cancel := context.WithTimeout(ctx, w.publishTTL)
-		err := w.publisher.Publish(pubCtx, e)
-		cancel()
-
-		if err != nil {
-			delay := w.backoff(e.Attempts + 1)
-			w.log.Warn("falha ao publicar evento; nova tentativa agendada",
-				"event_id", e.ID, "donation_id", e.DonationID, "attempt", e.Attempts+1,
-				"retry_in", delay.String(), "error", err)
-			if mErr := w.store.MarkFailed(ctx, e.ID, err.Error(), delay); mErr != nil {
-				w.log.Error("falha ao registrar erro do evento", "event_id", e.ID, "error", mErr)
-			}
-			continue
-		}
-		if err := w.store.MarkPublished(ctx, e.ID); err != nil {
-			// quando o lease expirar, o evento é publicado de novo
-			w.log.Error("evento publicado mas não marcado", "event_id", e.ID, "error", err)
-			continue
-		}
-		w.log.Info("evento publicado", "event_id", e.ID, "donation_id", e.DonationID, "event_type", e.EventType)
+		w.publish(ctx, e)
 	}
 	return len(events)
+}
+
+// publish continua o trace da requisição que criou a doação, com um span PRODUCER.
+func (w *OutboxWorker) publish(ctx context.Context, e OutboxEvent) {
+	if e.TraceContext != nil {
+		ctx = otel.GetTextMapPropagator().Extract(ctx, e.TraceContext)
+	}
+	ctx, span := otel.Tracer(serviceName).Start(ctx, "send "+e.EventType,
+		trace.WithSpanKind(trace.SpanKindProducer),
+		trace.WithAttributes(
+			semconv.MessagingSystemAWSSQS,
+			semconv.MessagingOperationTypeSend,
+			attribute.Int64("outbox.event_id", e.ID),
+			attribute.Int("outbox.attempt", e.Attempts+1),
+			attribute.Int("donation.id", e.DonationID),
+		))
+	defer span.End()
+
+	pubCtx, cancel := context.WithTimeout(ctx, w.publishTTL)
+	err := w.publisher.Publish(pubCtx, e)
+	cancel()
+
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, "falha ao publicar")
+		w.metrics.outboxFailures.Add(ctx, 1)
+	} else {
+		w.metrics.outboxPublished.Add(ctx, 1)
+	}
+	w.settle(ctx, e, err)
+}
+
+func (w *OutboxWorker) settle(ctx context.Context, e OutboxEvent, err error) {
+	if err != nil {
+		delay := w.backoff(e.Attempts + 1)
+		w.log.WarnContext(ctx, "falha ao publicar evento; nova tentativa agendada",
+			"event_id", e.ID, "donation_id", e.DonationID, "attempt", e.Attempts+1,
+			"retry_in", delay.String(), "error", err)
+		if mErr := w.store.MarkFailed(ctx, e.ID, err.Error(), delay); mErr != nil {
+			w.log.ErrorContext(ctx, "falha ao registrar erro do evento", "event_id", e.ID, "error", mErr)
+		}
+		return
+	}
+	if err := w.store.MarkPublished(ctx, e.ID); err != nil {
+		// quando o lease expirar, o evento é publicado de novo
+		w.log.ErrorContext(ctx, "evento publicado mas não marcado", "event_id", e.ID, "error", err)
+		return
+	}
+	w.log.InfoContext(ctx, "evento publicado", "event_id", e.ID, "donation_id", e.DonationID, "event_type", e.EventType)
 }
 
 // 1s, 2s, 4s... até maxDelay

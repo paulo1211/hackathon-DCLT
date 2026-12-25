@@ -33,3 +33,8 @@ output "github_role_arns" {
 output "region" {
   value = var.region
 }
+
+output "grafana_admin_password" {
+  value     = module.stack.grafana_admin_password
+  sensitive = true
+}

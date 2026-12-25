@@ -1,0 +1,77 @@
+# Coletor OpenTelemetry (gateway): recebe OTLP dos serviços e entrega cada sinal ao seu backend.
+#   traces   -> Tempo
+#   métricas -> Prometheus (remote write)
+#   logs     -> Loki (OTLP nativo)
+# O otel-collector-newrelic.yaml acrescenta o New Relic nos três pipelines (só em produção).
+mode: deployment
+fullnameOverride: otel-collector
+replicaCount: 1
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+# k8s.namespace.name, k8s.pod.name, k8s.deployment.name etc. (cria o ClusterRole necessário)
+presets:
+  kubernetesAttributes:
+    enabled: true
+
+ports:
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+
+  processors:
+    batch:
+      send_batch_size: 1024
+      timeout: 5s
+    # cada réplica exporta contadores próprios; sem o pod, as séries das réplicas se misturam
+    transform/metric_labels:
+      error_mode: ignore
+      metric_statements:
+        - context: datapoint
+          statements:
+            - set(attributes["k8s.pod.name"], resource.attributes["k8s.pod.name"]) where resource.attributes["k8s.pod.name"] != nil
+
+  exporters:
+    debug: null
+    otlp/tempo:
+      endpoint: tempo.observability.svc.cluster.local:4317
+      tls:
+        insecure: true
+    prometheusremotewrite:
+      endpoint: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/write
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc.cluster.local:3100/otlp
+
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, batch]
+        exporters: [otlp/tempo]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, transform/metric_labels, batch]
+        exporters: [prometheusremotewrite]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, batch]
+        exporters: [otlphttp/loki]

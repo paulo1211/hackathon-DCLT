@@ -1,0 +1,50 @@
+# Produção: envia também ao New Relic (APM, distributed tracing, logs in context).
+# A license key vem do Secret newrelic-license, criado fora do Git. Sem ele o coletor sobe e
+# continua entregando ao Tempo, Prometheus e Loki; só o envio ao New Relic falha com 403.
+extraEnvs:
+  - name: NEW_RELIC_LICENSE_KEY
+    valueFrom:
+      secretKeyRef:
+        name: newrelic-license
+        key: license-key
+        optional: true
+
+config:
+  processors:
+    resource/environment:
+      attributes:
+        - key: deployment.environment.name
+          value: production
+          action: upsert
+    # o New Relic espera contadores em delta; o Prometheus continua recebendo o acumulado
+    cumulativetodelta: {}
+
+  exporters:
+    # conta na região US; na região EU o endpoint é https://otlp.eu01.nr-data.net
+    otlphttp/newrelic:
+      endpoint: https://otlp.nr-data.net
+      headers:
+        api-key: ${env:NEW_RELIC_LICENSE_KEY}
+      compression: gzip
+      sending_queue:
+        enabled: true
+        queue_size: 1000
+
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, resource/environment, batch]
+        exporters: [otlp/tempo, otlphttp/newrelic]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, transform/metric_labels, resource/environment, batch]
+        exporters: [prometheusremotewrite]
+      metrics/newrelic:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, resource/environment, cumulativetodelta, batch]
+        exporters: [otlphttp/newrelic]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, resource/environment, batch]
+        exporters: [otlphttp/loki, otlphttp/newrelic]

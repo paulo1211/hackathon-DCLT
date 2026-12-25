@@ -5,3 +5,4 @@ resources:
   - ngo-service.yaml
   - donation-service.yaml
   - volunteer-service.yaml
+  - observability.yaml

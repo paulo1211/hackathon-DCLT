@@ -1,0 +1,186 @@
+# Prometheus, Alertmanager, Grafana, kube-state-metrics e node-exporter.
+# As métricas das aplicações não são raspadas: chegam pelo coletor OpenTelemetry via remote write.
+fullnameOverride: kps
+
+crds:
+  enabled: true
+
+# o control plane do EKS é gerenciado pela AWS e não expõe essas métricas
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+
+prometheus:
+  prometheusSpec:
+    enableRemoteWriteReceiver: true
+    retention: 3d
+    # sem EBS CSI driver: armazenamento efêmero, suficiente para o ambiente de estudo
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        memory: 1536Mi
+
+alertmanager:
+  alertmanagerSpec:
+    # webhook do canal de alertas e token do self-healing, criados fora do Git
+    secrets:
+      - alertmanager-channel
+      - self-healing-token
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: canal
+      group_by: [alertname, service]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        # alertas sem dono no ambiente de estudo (Watchdog, InfoInhibitor) não vão para o canal
+        - receiver: "null"
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+        - receiver: canal-e-self-healing
+          matchers: ['remediation = "restart"']
+    inhibit_rules:
+      - source_matchers: ['severity = "critical"']
+        target_matchers: ['severity = "warning"']
+        equal: [alertname, service]
+      # com réplicas fora do ar (banco indisponível, por exemplo) reiniciar não resolve: o alerta de
+      # erros fica suprimido e o self-healing não age
+      - source_matchers: ['alertname = "SolidaryTechReplicasIndisponiveis"']
+        target_matchers: ['alertname = "SolidaryTechAltaTaxaDeErros"']
+        equal: [service]
+    receivers:
+      - name: "null"
+      - name: canal
+        discord_configs:
+          - webhook_url_file: /etc/alertmanager/secrets/alertmanager-channel/webhook-url
+            title: '{{ template "solidarytech.title" . }}'
+            message: '{{ template "solidarytech.message" . }}'
+      - name: canal-e-self-healing
+        discord_configs:
+          - webhook_url_file: /etc/alertmanager/secrets/alertmanager-channel/webhook-url
+            title: '{{ template "solidarytech.title" . }}'
+            message: '{{ template "solidarytech.message" . }}'
+        webhook_configs:
+          - url: http://self-healing.observability.svc.cluster.local:8080/alert
+            send_resolved: false
+            http_config:
+              authorization:
+                credentials_file: /etc/alertmanager/secrets/self-healing-token/token
+    templates:
+      - /etc/alertmanager/config/*.tmpl
+  templateFiles:
+    solidarytech.tmpl: |-
+      {{ define "solidarytech.title" }}[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ with .CommonLabels.service }} ({{ . }}){{ end }}{{ end }}
+      {{ define "solidarytech.message" }}{{ range .Alerts }}**{{ .Labels.severity }}**: {{ .Annotations.summary }}
+      {{ .Annotations.description }}
+      Runbook: {{ .Annotations.runbook_url }}
+      {{ end }}{{ end }}
+
+prometheusOperator:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 192Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 96Mi
+
+grafana:
+  fullnameOverride: grafana
+  # senha do admin criada fora do Git; acesso por kubectl port-forward svc/grafana 3000:80
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: ClusterIP
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  sidecar:
+    datasources:
+      uid: prometheus
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.observability.svc.cluster.local:3100
+      jsonData:
+        maxLines: 1000
+        # o trace_id vem como metadado estruturado do log OTLP; o link abre o trace no Tempo
+        derivedFields:
+          - name: trace_id
+            matcherType: label
+            matcherRegex: trace_id
+            datasourceUid: tempo
+            url: "$${__value.raw}"
+            urlDisplayLabel: Abrir trace
+    - name: Tempo
+      type: tempo
+      uid: tempo
+      access: proxy
+      url: http://tempo.observability.svc.cluster.local:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          spanStartTimeShift: -5m
+          spanEndTimeShift: 5m
+          filterByTraceID: true
+          customQuery: true
+          query: '{service_name="$${__span.tags["service.name"]}"} | trace_id="$${__trace.traceId}"'
+        serviceMap:
+          datasourceUid: prometheus
+        nodeGraph:
+          enabled: true

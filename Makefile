@@ -14,7 +14,7 @@ KIND := go run sigs.k8s.io/kind@v0.33.0
 help: ## Lista os alvos disponíveis
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-.PHONY: verify verify-quick verify-fase1 verify-fase2 verify-fase3 verify-fase3-aws
+.PHONY: verify verify-quick verify-fase1 verify-fase2 verify-fase3 verify-fase3-aws verify-fase4
 verify: ## Verifica todas as fases entregues
 	@$(VERIFY) all
 
@@ -33,15 +33,21 @@ verify-fase3: ## Verifica a Fase 3 sem tocar na AWS (Terraform, pipelines, GitOp
 verify-fase3-aws: ## Fase 3 completa, inclusive o ambiente no ar (ENV=primary)
 	@VERIFY_AWS=1 TF_ENV=$(ENV) $(VERIFY) fase3
 
-.PHONY: images compose-up compose-down compose-ps compose-logs sqs smoke kind-up kind-forward kind-down
+verify-fase4: ## Verifica a Fase 4 (ponta a ponta no kind com make kind-up e make kind-obs)
+	@$(VERIFY) fase4
+
+.PHONY: images compose-up compose-obs-up compose-down compose-ps compose-logs sqs smoke kind-up kind-obs kind-grafana kind-forward kind-down
 images: ## Gera as imagens dos três serviços
 	@for s in $(SERVICES); do $(ENGINE) build -q -t localhost/solidarytech/$$s:dev $$s >/dev/null && echo "$$s ok"; done
 
 compose-up: ## Sobe o ambiente local completo com compose
 	$(COMPOSE) up -d --build
 
+compose-obs-up: ## Sobe o ambiente local com observabilidade (Grafana em http://localhost:3000)
+	OTEL_ENDPOINT=http://lgtm:4318 $(COMPOSE) --profile obs up -d --build --force-recreate
+
 compose-down: ## Derruba o ambiente do compose e apaga os dados
-	$(COMPOSE) down -v
+	$(COMPOSE) --profile obs down -v
 
 compose-ps: ## Estado dos contêineres do compose
 	$(COMPOSE) ps
@@ -57,6 +63,12 @@ smoke: ## Fluxo básico contra as portas 8081-8083 (compose ou kind-forward)
 
 kind-up: images ## Cria o cluster kind e faz o deploy do overlay local
 	scripts/kind-up.sh
+
+kind-obs: ## Instala a observabilidade no kind (Prometheus, Loki, Tempo, Grafana, coletor e self-healing)
+	scripts/kind-obs.sh
+
+kind-grafana: ## Abre o Grafana do kind em http://localhost:3000 (admin/admin)
+	kubectl -n observability port-forward svc/grafana 3000:80
 
 kind-forward: ## Expõe os serviços do kind em localhost:8081-8083
 	@scripts/kind-forward.sh

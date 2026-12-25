@@ -3,3 +3,8 @@ boto3
 gunicorn
 python-dotenv
 python-json-logger
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-flask
+opentelemetry-instrumentation-logging
+opentelemetry-instrumentation-botocore

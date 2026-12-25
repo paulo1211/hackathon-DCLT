@@ -13,3 +13,12 @@ secretGenerator:
       disableNameSuffixHash: true
     literals:
       - DATABASE_URL=postgres://ngo:ngo@postgres.solidarytech-deps:5432/ngo_db
+patches:
+  # sem coletor no kind até rodar make kind-obs, que liga a telemetria
+  - patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: ngo-service
+      data:
+        OTEL_SDK_DISABLED: "true"

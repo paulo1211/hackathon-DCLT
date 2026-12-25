@@ -3,3 +3,8 @@ psycopg2-binary
 gunicorn
 python-dotenv
 python-json-logger
+opentelemetry-sdk
+opentelemetry-exporter-otlp-proto-http
+opentelemetry-instrumentation-flask
+opentelemetry-instrumentation-logging
+opentelemetry-instrumentation-psycopg2
