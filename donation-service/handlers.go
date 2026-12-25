@@ -8,8 +8,11 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 const (
@@ -24,10 +27,18 @@ type App struct {
 	log   *slog.Logger
 	// no shutdown o readiness passa a 503 para o pod sair do Service antes de fechar
 	shuttingDown atomic.Bool
+	metrics      businessMetrics
 }
 
 func NewApp(store Store, log *slog.Logger) *App {
-	return &App{store: store, log: log}
+	return &App{store: store, log: log, metrics: newBusinessMetrics()}
+}
+
+// Handler é o Routes com o span SERVER e as métricas HTTP do OpenTelemetry. As probes ficam de fora.
+func (a *App) Handler() http.Handler {
+	// o otelhttp lê a rota do ServeMux (r.Pattern) para o nome do span e o atributo http.route
+	return otelhttp.NewHandler(a.Routes(), serviceName,
+		otelhttp.WithFilter(func(r *http.Request) bool { return !strings.HasPrefix(r.URL.Path, "/health") }))
 }
 
 func (a *App) Routes() http.Handler {
@@ -109,6 +120,8 @@ func (a *App) createDonation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	a.metrics.donationsCreated.Add(r.Context(), 1)
+	a.metrics.donationsAmount.Add(r.Context(), d.Amount)
 	a.log.InfoContext(r.Context(), "doação registrada", "donation_id", d.ID, "ngo_id", d.NgoID, "amount", d.Amount)
 	writeJSON(w, http.StatusCreated, d)
 }

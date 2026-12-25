@@ -8,9 +8,12 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel"
 )
 
 func integrationDB(t *testing.T) *sql.DB {
@@ -171,5 +174,34 @@ func TestIntegrationWorkerEndToEnd(t *testing.T) {
 	_ = db.QueryRow(`SELECT count(*) FROM donation_outbox WHERE published_at IS NULL`).Scan(&pending)
 	if pending != 0 || up.count() != 1 {
 		t.Errorf("pending=%d enviados=%d: evento deveria ter sido publicado", pending, up.count())
+	}
+}
+
+func TestIntegrationOutboxKeepsTraceContext(t *testing.T) {
+	withRecorder(t)
+	db := integrationDB(t)
+	s := NewPostgresStore(db)
+	ctx, span := otel.Tracer("teste").Start(context.Background(), "POST /donations")
+	if _, _, err := s.CreateDonation(ctx, DonationInput{NgoID: 1, Amount: 5, DonorName: "T"}, StatusApproved, ""); err != nil {
+		t.Fatal(err)
+	}
+	span.End()
+	// doação criada fora de um trace: o evento segue sem contexto
+	if _, _, err := s.CreateDonation(context.Background(), DonationInput{NgoID: 1, Amount: 6, DonorName: "U"}, StatusApproved, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if n, err := s.PendingOutbox(context.Background()); err != nil || n != 2 {
+		t.Fatalf("pendentes: %d err=%v", n, err)
+	}
+	events, err := s.ClaimOutbox(context.Background(), 10, time.Minute)
+	if err != nil || len(events) != 2 {
+		t.Fatalf("claim: %d eventos err=%v", len(events), err)
+	}
+	if tp := events[0].TraceContext.Get("traceparent"); !strings.Contains(tp, span.SpanContext().TraceID().String()) {
+		t.Errorf("traceparent não foi guardado no outbox: %q", tp)
+	}
+	if events[1].TraceContext != nil {
+		t.Errorf("evento sem trace não deveria ter contexto: %v", events[1].TraceContext)
 	}
 }

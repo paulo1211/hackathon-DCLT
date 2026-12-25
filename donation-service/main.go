@@ -10,6 +10,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,8 +23,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/XSAM/otelsql"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/joho/godotenv"
+	semconv "go.opentelemetry.io/otel/semconv/v1.40.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func main() {
@@ -33,9 +37,8 @@ func main() {
 	_ = godotenv.Load() // .env só existe no ambiente local
 
 	cfg, err := LoadConfig()
-	log := newLogger(cfg.LogLevel)
 	if err != nil {
-		log.Error("configuração inválida", "error", err)
+		newLogger(cfg.LogLevel, nil).Error("configuração inválida", "error", err)
 		os.Exit(1)
 	}
 
@@ -49,14 +52,30 @@ func main() {
 
 	switch cmd {
 	case "serve":
+		tel, terr := setupTelemetry(ctx)
+		if terr != nil {
+			newLogger(cfg.LogLevel, nil).Error("falha ao iniciar a telemetria", "error", terr)
+			os.Exit(1)
+		}
+		log := newLogger(cfg.LogLevel, tel)
 		err = serve(ctx, cfg, log)
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if ferr := tel.Shutdown(flushCtx); ferr != nil {
+			log.Warn("falha ao enviar a telemetria pendente", "error", ferr)
+		}
+		cancel()
+		if err != nil {
+			log.Error("encerrando com erro", "error", err)
+			os.Exit(1)
+		}
+		return
 	case "migrate":
-		err = migrate(ctx, cfg, log)
+		err = migrate(ctx, cfg, newLogger(cfg.LogLevel, nil))
 	default:
 		err = fmt.Errorf("comando desconhecido %q (use: serve | migrate | healthcheck)", cmd)
 	}
 	if err != nil {
-		log.Error("encerrando com erro", "error", err)
+		newLogger(cfg.LogLevel, nil).Error("encerrando com erro", "error", err)
 		os.Exit(1)
 	}
 }
@@ -88,6 +107,12 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	}
 
 	store := NewPostgresStore(db)
+	if _, err := otelsql.RegisterDBStatsMetrics(db, otelsql.WithAttributes(semconv.DBSystemNamePostgreSQL)); err != nil {
+		log.Warn("métricas do pool de conexões indisponíveis", "error", err)
+	}
+	if err := registerOutboxGauge(store); err != nil {
+		log.Warn("métrica outbox.pending indisponível", "error", err)
+	}
 
 	var publisher Publisher = LogPublisher{log: log}
 	if cfg.SQSEnabled() {
@@ -112,7 +137,7 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 	app := NewApp(store, log)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           app.Routes(),
+		Handler:           app.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,
@@ -154,7 +179,17 @@ func serve(ctx context.Context, cfg Config, log *slog.Logger) error {
 // openDB tenta conectar com backoff até DBConnectTimeout, para o pod não reiniciar
 // em loop enquanto o banco ainda está subindo.
 func openDB(ctx context.Context, cfg Config, log *slog.Logger) (*sql.DB, error) {
-	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	db, err := otelsql.Open("pgx", cfg.DatabaseURL,
+		otelsql.WithAttributes(semconv.DBSystemNamePostgreSQL),
+		otelsql.WithSpanOptions(otelsql.SpanOptions{
+			OmitConnResetSession: true,
+			OmitConnPrepare:      true,
+			OmitRows:             true,
+			// sem um span pai (polling do worker, ping do readiness) a consulta não vira trace
+			SpanFilter: func(ctx context.Context, _ otelsql.Method, _ string, _ []driver.NamedValue) bool {
+				return trace.SpanContextFromContext(ctx).IsValid()
+			},
+		}))
 	if err != nil {
 		return nil, fmt.Errorf("configuração do banco inválida: %w", err)
 	}
@@ -183,15 +218,6 @@ func openDB(ctx context.Context, cfg Config, log *slog.Logger) (*sql.DB, error) 
 		}
 		delay = min(delay*2, 5*time.Second)
 	}
-}
-
-func newLogger(level string) *slog.Logger {
-	var lvl slog.Level
-	if err := lvl.UnmarshalText([]byte(level)); err != nil {
-		lvl = slog.LevelInfo
-	}
-	return slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: lvl})).
-		With("service", "donation-service")
 }
 
 func healthcheck() int {
