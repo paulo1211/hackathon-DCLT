@@ -1,0 +1,105 @@
+# Alertas da SolidaryTech. Cada alerta leva o link do runbook; os de label remediation=restart
+# também vão para o self-healing (ver values/kube-prometheus-stack.yaml).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: solidarytech
+spec:
+  groups:
+    - name: solidarytech.servicos
+      rules:
+        - alert: SolidaryTechAltaTaxaDeErros
+          # job vem do service.name, que é igual ao nome do Deployment
+          expr: |
+            label_replace(label_replace(
+              sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+                / sum by (job) (rate(http_server_request_duration_seconds_count[5m])) > 0.05,
+            "service", "$1", "job", "(.*)"), "deployment", "$1", "job", "(.*)")
+          for: 2m
+          labels:
+            severity: critical
+            remediation: restart
+          annotations:
+            summary: "{{ $labels.service }} com {{ $value | humanizePercentage }} de respostas 5xx"
+            description: "Mais de 5% das requisições falharam nos últimos 5 minutos."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/alta-taxa-de-erros.md
+
+        - alert: SolidaryTechLatenciaAlta
+          expr: |
+            label_replace(
+              histogram_quantile(0.95, sum by (job, le) (rate(http_server_request_duration_seconds_bucket[5m]))) > 0.5,
+            "service", "$1", "job", "(.*)")
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "p95 de {{ $labels.service }} em {{ $value | humanizeDuration }}"
+            description: "O percentil 95 da latência passou de 500 ms por 5 minutos."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/latencia-alta.md
+
+        - alert: SolidaryTechReplicasIndisponiveis
+          # o readiness checa o banco: com o PostgreSQL fora, as réplicas saem do Service e este alerta dispara
+          expr: |
+            label_replace(
+              kube_deployment_status_replicas_available{namespace="solidarytech"}
+                < kube_deployment_spec_replicas{namespace="solidarytech"},
+            "service", "$1", "deployment", "(.*)")
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.service }} com réplicas indisponíveis"
+            description: "{{ $value }} réplica(s) disponível(is), abaixo do desejado, há 2 minutos."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/replicas-indisponiveis.md
+
+        - alert: SolidaryTechPodReiniciando
+          expr: |
+            label_replace(
+              sum by (namespace, container) (increase(kube_pod_container_status_restarts_total{namespace="solidarytech"}[10m])) > 2,
+            "service", "$1", "container", "(.*)")
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} reiniciou {{ $value | humanize }} vezes em 10 minutos"
+            description: "Contêiner em loop de reinício (CrashLoopBackOff ou OOMKilled)."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/pod-reiniciando.md
+
+        - alert: SolidaryTechHPANoMaximo
+          expr: |
+            label_replace(
+              kube_horizontalpodautoscaler_status_current_replicas{namespace="solidarytech"}
+                >= kube_horizontalpodautoscaler_spec_max_replicas{namespace="solidarytech"},
+            "service", "$1", "horizontalpodautoscaler", "(.*)")
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} está no máximo de réplicas do HPA"
+            description: "O HPA não consegue mais escalar; a próxima alta de carga vira latência ou erro."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/hpa-no-maximo.md
+
+    - name: solidarytech.eventos
+      rules:
+        - alert: SolidaryTechOutboxAcumulando
+          expr: max(outbox_pending) > 100
+          for: 5m
+          labels:
+            severity: warning
+            service: donation-service
+          annotations:
+            summary: "{{ $value }} eventos de doação aguardando publicação no SQS"
+            description: "O outbox está crescendo: o SQS está lento ou recusando as mensagens."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/outbox-acumulando.md
+
+        - alert: SolidaryTechPublicacaoSQSFalhando
+          expr: |
+            sum(rate(outbox_publish_failures_total[5m])) > 0
+              and sum(rate(outbox_published_total[5m])) == 0
+          for: 5m
+          labels:
+            severity: critical
+            service: donation-service
+          annotations:
+            summary: "Nenhum evento de doação publicado no SQS nos últimos 5 minutos"
+            description: "Todas as tentativas de publicação estão falhando. As doações continuam gravadas no outbox."
+            runbook_url: https://github.com/paulo1211/hackathon-DCLT/blob/main/docs/runbooks/outbox-acumulando.md

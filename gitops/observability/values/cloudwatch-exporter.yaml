@@ -1,0 +1,52 @@
+# Métricas do CloudWatch das dependências gerenciadas (SQS, RDS, DynamoDB) para o Prometheus.
+# Credenciais pela cadeia padrão do SDK: Pod Identity na conta própria, LabRole pelo IMDS no Academy.
+fullnameOverride: cloudwatch-exporter
+
+serviceMonitor:
+  enabled: true
+  interval: 5m
+  timeout: 60s
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+serviceAccount:
+  create: true
+  name: cloudwatch-exporter
+
+aws:
+  role: ""
+
+config: |-
+  region: us-east-1
+  period_seconds: 300
+  delay_seconds: 600
+  metrics:
+    - aws_namespace: AWS/SQS
+      aws_metric_name: ApproximateNumberOfMessagesVisible
+      aws_dimensions: [QueueName]
+      aws_statistics: [Maximum]
+    - aws_namespace: AWS/SQS
+      aws_metric_name: ApproximateAgeOfOldestMessage
+      aws_dimensions: [QueueName]
+      aws_statistics: [Maximum]
+    - aws_namespace: AWS/RDS
+      aws_metric_name: DatabaseConnections
+      aws_dimensions: [DBInstanceIdentifier]
+      aws_statistics: [Maximum]
+    - aws_namespace: AWS/RDS
+      aws_metric_name: CPUUtilization
+      aws_dimensions: [DBInstanceIdentifier]
+      aws_statistics: [Average]
+    - aws_namespace: AWS/RDS
+      aws_metric_name: FreeStorageSpace
+      aws_dimensions: [DBInstanceIdentifier]
+      aws_statistics: [Minimum]
+    - aws_namespace: AWS/DynamoDB
+      aws_metric_name: ThrottledRequests
+      aws_dimensions: [TableName, Operation]
+      aws_statistics: [Sum]

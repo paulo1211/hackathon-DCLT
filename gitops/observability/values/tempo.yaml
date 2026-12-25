@@ -1,0 +1,30 @@
+# Tempo guarda os traces para o Grafana. O metrics-generator calcula o grafo de serviços e as
+# métricas de chamadas entre eles, enviadas ao Prometheus.
+fullnameOverride: tempo
+
+tempo:
+  retention: 72h
+  reportingEnabled: false
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+  metricsGenerator:
+    enabled: true
+    remoteWriteUrl: http://kps-prometheus.observability.svc.cluster.local:9090/api/v1/write
+  overrides:
+    defaults:
+      metrics_generator:
+        processors: [service-graphs, span-metrics]
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 768Mi
+
+persistence:
+  enabled: false
