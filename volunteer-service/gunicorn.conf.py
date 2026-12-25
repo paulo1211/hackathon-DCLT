@@ -14,6 +14,9 @@ keepalive = 5
 max_requests = 2000
 max_requests_jitter = 200
 
+# o socket de controle do gunicorn fica em $HOME, que é somente leitura no contêiner
+control_socket_disable = True
+
 accesslog = None  # o log de request (JSON) é emitido pela aplicação
 errorlog = "-"
 logconfig_dict = {
